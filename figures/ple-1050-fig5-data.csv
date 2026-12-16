@@ -1,0 +1,7 @@
+panel,item,cost_usd_grader_repricing,geometry_total_usd,paper_score,grader_score,objective_gated,min_bar_spacing_in,input_tokens,calls,source
+A,BV (selected),412253.61,412251.55,0.874776,0.934095,0.890158,6.148,,,writeup.md S5
+A,CA (rejected),412250.28,412248.63,0.874784,0.934099,0.890165,4.664,,,writeup.md S5
+B,frame-extension-method,,,0.1665,0.0466,,,1713515,72,SMOKE-REPORT.md; writeup.md S5
+B,foundation-strategy v1 re-grade,,,0.078125,0.0159,,,3345177,112,SMOKE-REPORT.md; writeup.md S5
+B,eor-review-corrections (not re-graded),,,,,,,4434732,115,SMOKE-REPORT.md; writeup.md S5
+B,data-center-site-model GEOMETRY_INVALID,,,0.0,0.0,,,2929343,95,SMOKE-REPORT.md; writeup.md S5

@@ -1,0 +1,9 @@
+panel,item,numerator,denominator,share_pct,paper_score,status,source
+A,frame-extension-method,,,,0.1665,"done, verifier PASS; grader 0.0466",SMOKE-REPORT.md
+A,foundation-strategy,,,,0.078125,"done; v1 re-grade, grader 0.0159",SMOKE-REPORT.md
+A,eor-review-corrections,,,,,"done; not re-graded (no score, not zero)",SMOKE-REPORT.md
+A,data-center-site-model,,,,0.0,done; GEOMETRY_INVALID,SMOKE-REPORT.md
+B,frame check families at 0,15,29,51.72,,,SMOKE-REPORT.md
+B,CA locations below 6 in,12,36,33.33,,,writeup.md S6
+B,CA locations below 5 in,4,36,11.11,,,writeup.md S6
+B,BV locations below 6 in,0,36,0.0,,,writeup.md S6
