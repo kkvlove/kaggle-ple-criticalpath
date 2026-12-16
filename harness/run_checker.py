@@ -42,7 +42,8 @@ from pathlib import Path
 
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
 GEMINI_JUDGE_MODEL = "gemini-3.5-flash-lite"
-KEY_FILE = Path.home() / ".config" / "pageindex" / "api_key"
+KEY_FILE = Path(os.environ.get("PLE_API_KEY_FILE",
+                               Path.home() / ".config" / "ple" / "api_key"))
 GRADER_VENV_PY = Path("/usr/local/lib/ple-grader-venv/bin/python")
 GRADER_WRAPPER_PY = Path("/usr/local/bin/python")
 VERIFY_TIMEOUT = 3600

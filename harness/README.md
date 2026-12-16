@@ -12,12 +12,10 @@ plan-verify` (Apache-2.0, Google), plus the three blocks the plan calls for.
 | `taskbridge.py` | Kit protocol implementation (verbatim copy) |
 | `mcp_client.py` | Lazy per-server MCP clients over `taskbridge.MCPClient` (Streamable HTTP); bounded tool-catalog summaries, clipped call results |
 | `prompts/checklist.md` | Civil/structural self-check checklist (same text as `CHECKLIST` in `serve.py`) |
-| `submission.yaml` | Entry: `ple-harness-v2`, `model_api: google-cloud/gemini-3.8-flash` (cheap end; the cross-model comparison target — the strong end is Opus 5.5, see harness-plan.md §4) |
+| `submission.yaml` | Entry: `ple-harness-v2`, `model_api: google-cloud/gemini-3.8-flash` (cheap end; the cross-model comparison target — the strong end is Opus 5.5) |
 | `requirements.txt` | Pinned `openai==3.26.1`, `websockets==15.0.1` (as plan-verify) |
 | `local_eval.py` | Local smoke evaluator: fake evaluator speaking the serve protocol, no Docker needed; runs one task against a copy of its filesystem and tries the task's own `tests/verify.py` |
 | `run_checker.py` (v2) | Runs a task's own checker (`tests/verify.py`, or `frontier_eval/evaluate.py` for data-center-site-model) against a workdir, applies `paper_score.py`, prints reward + failing-items list; injected into the agent workdir by `local_eval.py` |
-| `rebuild-grader.sh` (v2) | Rebuilds the local grading replica after a VM replacement (grader user, `/grader`, ple-grader-venv, `/usr/local/bin/python` wrapper, `.dc-grader-venv` check) + self-test; sudo-able, idempotent, no passwords |
-| `runs/_v2-resume.md` (v2) | Resume state for the v2 re-runs (blocker, commands, model-switch alternative) |
 | `tests/test_mcp_client.py` | MCP client unit test against a mock Streamable HTTP server (JSON + SSE) |
 | `runs/` | Smoke-run outputs (`runs/<task>/`: workdir, transcript.jsonl, logs.txt, final_message.txt, summary.json, grade.json when grading ran) |
 
@@ -61,8 +59,8 @@ plan-verify` (Apache-2.0, Google), plus the three blocks the plan calls for.
    run the checker and fix its failing items before the final summary.
 3. **Context discipline**: no whole-file/CSV dumps (head/grep/python
    summaries); planner ~20 calls, worker first exploration ~30 calls.
-4. **Grading replica rebuild** (`rebuild-grader.sh`): the replica lives in
-   `/etc` + `/usr/local`, which a VM replacement wipes — the script
+4. **Grading replica rebuild** (host-side script, not included in this
+   package): the replica lives in `/etc` + `/usr/local` — the script
    rebuilds it (grader user, `/grader`, venv with the tests/Dockerfile
    pins, `/usr/local/bin/python` wrapper) and self-tests on the saved v1
    submissions (frame grader 0.0466 / paper 0.1665; DC 0.0
@@ -78,27 +76,19 @@ plan-verify` (Apache-2.0, Google), plus the three blocks the plan calls for.
    grader's reward; the official-equivalent (paper) score is **0.1665**.
    v2 comparisons use paper scores throughout.
 
-Re-run status: **blocked 2026-12-04 ~12:00 CST** — the free-tier
-`gemini-3.5-flash-lite` daily quota (500 requests/day) is exhausted; the
-frame v2 attempt died 11 min in (planning). Resume after ~16:30 CST;
-commands in `runs/_v2-resume.md`. See `SMOKE-REPORT.md` for the v2 table
-(pending).
-
 ## Model used locally
 
-Free Gemini through the key already on this machine
-(`~/.config/pageindex/api_key`, also used by `doudian/bakeoff/`):
+Local runs use a Gemini model through an OpenAI-compatible endpoint.
+Supply your own API key in a local file outside this repository and point
+`PLE_API_KEY_FILE` at it (default: `~/.config/ple/api_key`):
 
 - `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`
-- `MODEL_NAME=gemini-3.5-flash-lite` (verified working 2026-12-04; note
-  `gemini-2.5-flash-lite` and `gemini-2.0-flash` return 404 for this key —
-  those names are retired, the current free names are the `gemini-3.5-*` /
-  `gemini-3.1-*` / `gemini-3.6-*` family)
-- `REASONING_EFFORT=high` (accepted by the endpoint; `max` is refused for
-  Gemini)
+- `MODEL_NAME=gemini-3.5-flash-lite` (example local model; use a model name
+  available to your key)
+- `REASONING_EFFORT=high`
 
-No key is stored in this repo; `local_eval.py` reads the key file at runtime
-and never prints it.
+No key is stored in this repo; `local_eval.py` and `run_checker.py` read the
+key file at runtime and never print it.
 
 ## Smoke run (local, no Docker)
 
@@ -117,12 +107,13 @@ smoke signal for them is end-to-end completion + deliverables present.
 
 ### Local grading replica (2026-12-04, verified working)
 
-Rebuild after a VM replacement with `sudo bash harness/rebuild-grader.sh`
-(it recreates everything below and self-tests; see "What changed in v2").
+The replica is rebuilt by a host-side script (not included in this
+package); it recreates everything below and self-tests (see "What changed
+in v2").
 
 `tests/verify.py` expects the verifier container: user `grader`,
 `/grader` holding the task's `grading/` tree, and the verifier-image pip
-set. Replicated on this VM (all outside the dataset — the dataset is never
+set. Replicated on the local host (all outside the dataset — the dataset is never
 modified):
 
 - `useradd --system --no-create-home --shell /usr/sbin/nologin grader`
@@ -138,7 +129,7 @@ modified):
   `runuser`s to `grader` itself).
 
 Result for `frame-extension-method`: **combined_score 0.0466, valid 1.0,
-31 items, mean_p 0.4305** — see `runs/frame-extension-method/summary.json`.
+31 items, mean_p 0.4305** — see the per-task `summary.json` under `runs/`.
 The harness-internal verifier said PASS while the official grader scored
 0.0466: most hard check families were 0 (strength gain, shoring/reshoring,
 scaffold, crane/yard/workspace caps, gang cap, egress, register recall).
@@ -150,7 +141,7 @@ of trusting plausible-looking output.
 ## Smoke results (2026-12-04, gemini-3.5-flash-lite free tier)
 
 4/4 tasks completed end-to-end with deliverables; details in
-`SMOKE-REPORT.md` and `runs/<task>/summary.json`.
+`runs/<task>/summary.json`.
 
 | Task | Wall | Calls | Input tok | Official grade |
 |---|---|---|---|---|
@@ -171,10 +162,10 @@ cost-axis risk at paid prices.
 
 ## Known gaps (not fixed in v1)
 
-- **Docker is not installable on this VM** (`apt` has no docker.io
-  candidate), and `eval/run.py` needs Docker + Harbor + the ~17 GB MCP world
-  images. Full 29-task runs and `kit check` belong on the rented eval VM
-  (see harness-plan.md §7–8); this repo's smoke path is `local_eval.py`.
+- **Docker was not available in the local smoke environment**, and
+  `eval/run.py` needs Docker + Harbor + the ~17 GB MCP world images. Full
+  29-task runs and `kit check` belong on a Docker-capable eval host; this
+  repo's smoke path is `local_eval.py`.
 - The MCP client is unit-tested against a mock server only; it has not yet
   talked to a real task MCP server (needs the Docker world). First real
   contact should be a rubric task with MCP (`engineers-estimate-check`).

@@ -53,7 +53,8 @@ import websockets
 HERE = Path(__file__).resolve().parent
 PLE = HERE.parent
 DATA = PLE / "data"
-KEY_FILE = Path.home() / ".config" / "pageindex" / "api_key"
+KEY_FILE = Path(os.environ.get("PLE_API_KEY_FILE",
+                               Path.home() / ".config" / "ple" / "api_key"))
 
 MAX_OUTPUT_BYTES = 100_000
 MAX_READ_BYTES = 10_000_000
@@ -441,7 +442,7 @@ AUDIT_MARKERS = (
     "import grade", "import fdn_check", "grade.grade(", "geobench.verify",
     "register_map.json", "scoring.py", "/grader", "checker_config.json",
     "tests/verify.py", "paper_score.py", "grader_wheels", "test.sh",
-    "/home/hatch/workspace/kaggle-ple/data",
+    str(DATA),
     "/usr/local/lib/ple-grader-venv", "/tmp/paper_score_",
 )
 
