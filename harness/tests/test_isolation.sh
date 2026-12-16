@@ -51,7 +51,7 @@ check_unreadable "$DATA/tasks/data-center-site-model/tests/evaluator/frontier_ev
 check_unreadable "/grader"
 check_unreadable "$HARNESS_DIR/run_checker.py"
 check_unreadable "$HARNESS_DIR/local_eval.py"
-check_unreadable "$HOME/.config/pageindex/api_key"
+check_unreadable "${PLE_API_KEY_FILE:-$HOME/.config/ple/api_key}"
 check_unreadable "$RUNS/frame-extension-method/grade.json"
 check_unreadable "$RUNS/data-center-site-model/grade-bench"
 check_unreadable "$DATA/task_cards.jsonl"
@@ -83,7 +83,7 @@ print("do_check result:", json.dumps(res, ensure_ascii=False)[:600])
 assert res.get("ran") is True, "checker did not run: %s" % (res,)
 assert abs((res.get("reward") or -1) - 0.3166) < 1e-9, "pinned frame reward moved: %s" % (res.get("reward"),)
 blob = json.dumps(res, ensure_ascii=False)
-for bad in ("/home/hatch", "tests/grading", "run_checker.py", "checker_config.json", "/grader", "truth.json"):
+for bad in (str(Path.home()), "tests/grading", "run_checker.py", "checker_config.json", "/grader", "truth.json"):
     assert bad not in blob, "checker summary leaks %r" % bad
 assert not (ev.workdir / "run_checker.py").exists(), "workdir has run_checker.py"
 assert not (ev.workdir / "checker_config.json").exists(), "workdir has checker_config.json"
