@@ -1,7 +1,7 @@
 # ple-harness-v2: A Verification-First Harness for Physical-Engineering's Last Exam
 
-Repository: [public repository URL inserted at freeze]
-Frozen commit: [40-character SHA inserted at freeze]
+Repository: https://github.com/kkvlove/kaggle-ple-criticalpath
+Frozen commit: 7e081c153cfa3116c52ddf6afb9e675b3e462ce6
 
 Selected candidate: BV (conservative). CA was evaluated and rejected: its
 $3.33 saving does not justify sub-6 in bar spacing (Section 6). Numbers
