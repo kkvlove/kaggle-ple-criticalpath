@@ -55,12 +55,12 @@ Tool-side: taskbridge timeout 120 s clamped to 1..600 s (MAX_TIMEOUT_SEC=600),
 MCP timeout 300 s, read cap 10 MB; run_checker VERIFY=3600 s, DC=900 s,
 PAPER=1200 s; timeouts are checker errors, not silent passes.
 
-![Figure 4 alt text: architecture diagram of ple-harness-v2 showing submission.yaml launching serve.py, its planner-worker-verifier loop calling the model API, taskbridge Session, MCP pool and run_checker, with local_eval shown dashed as local-only.](ple-1020-fig4-architecture.png)
+![Figure 4 alt text: architecture diagram of ple-harness-v2 showing submission.yaml launching serve.py, its planner-worker-verifier loop calling the model API, taskbridge Session, MCP pool and run_checker, with local_eval shown dashed as local-only.](figures/ple-1020-fig4-architecture.png)
 
 **Figure 4 (Section 2).** Harness architecture drawn from an AST scan of the
 local sources (serve.py, taskbridge.py, mcp_client.py, run_checker.py,
 local_eval.py): solid arrows are the submission path, dashed arrows are
-local evaluation only. Structure data: ple-1020-arch-data.json.
+local evaluation only. (Structure data file not included in this package.)
 
 Design principle evidenced by the audited case study: optimisation is
 never accepted on cost alone. A cheaper candidate that weakens a
@@ -94,13 +94,13 @@ independently for spread-only versus improved at project unit prices,
 then combined with rig mobilisation $40,000 per rig, at most 2 pads
 per rig: P1/P2/P4/P6 improved, P3/P5 spread, 2 rigs, $80,000.
 
-![Figure 1 alt text: bar chart of settlement in inches for all 36 BV foundations grouped by pad, with a reference line at the 0.974 inch design maximum, below the 1 inch limit.](ple-1010-fig1-settlement.png)
+![Figure 1 alt text: bar chart of settlement in inches for all 36 BV foundations grouped by pad, with a reference line at the 0.974 inch design maximum, below the 1 inch limit.](figures/ple-1010-fig1-settlement.png)
 
 **Figure 1 (Section 3).** BV settlement for all 36 foundations
-(0.4902-0.9744 in; data ple-1010-fig-data.csv from
-foundation_geometry.json), against the 0.974 in design maximum and 1 in limit.
+(0.4902-0.9744 in; plotted from foundation_geometry.json;
+source CSV not included in this package), against the 0.974 in design maximum and 1 in limit.
 
-![Figure 2 alt text: scatter plot of net bearing pressure against allowable net bearing pressure for 36 BV foundations, all points below the equality line, maximum ratio 0.9971.](ple-1010-fig2-bearing.png)
+![Figure 2 alt text: scatter plot of net bearing pressure against allowable net bearing pressure for 36 BV foundations, all points below the equality line, maximum ratio 0.9971.](figures/ple-1010-fig2-bearing.png)
 
 **Figure 2 (Section 3).** BV net bearing pressure versus allowable
 (36 foundations, maximum q_net/q_allow 0.9971); every point lies below the
@@ -142,7 +142,7 @@ Geometry campus totals are $412,251.55 (BV) and $412,248.63 (CA); the
 roughly $2 difference from grader re-pricing is a costing-basis
 difference, present in both candidates, not a document error.
 
-Local harness evidence (SMOKE-REPORT.md v1, gemini-3.5-flash-lite):
+Local harness evidence (v1 smoke run, gemini-3.5-flash-lite):
 4/4 tasks end to end, 394 calls, about 11.4M input tokens. Paper:
 frame-extension-method 0.1665 (grader 0.0466), foundation-strategy
 v1 re-grade 0.078125 (grader 0.0159), eor-review-corrections not
@@ -153,11 +153,11 @@ No frozen v2 real-host run numbers are claimed here: the scores above
 are the measured v1/local results, and final performance remains to be
 established on the official evaluation host.
 
-![Figure 5: BV $412,253.61 paper 0.874776 vs CA $412,250.28 paper 0.874784; dev v1 paper vs input tokens.](ple-1050-fig5-score-cost.png)
+![Figure 5: BV $412,253.61 paper 0.874776 vs CA $412,250.28 paper 0.874784; dev v1 paper vs input tokens.](figures/ple-1050-fig5-score-cost.png)
 
 **Figure 5 (score-cost).** BV (selected) $412,253.61/paper 0.874776 vs CA $412,250.28/0.874784 (saving $3.33, +0.000008). Dev v1: frame 0.1665/1.71M tokens, foundation 0.078125/3.35M, data-center 0.0/2.93M, eor not re-graded/4.43M; 4/4, 394 calls, ~11.4M input tokens.
 
-![Figure 6: dev v1 paper frame 0.1665, foundation 0.078125, eor no score, data-center 0.0; frame families at 0 15/29, CA <6in 12/36, BV 0/36.](ple-1050-fig6-failure-breakdown.png)
+![Figure 6: dev v1 paper frame 0.1665, foundation 0.078125, eor no score, data-center 0.0; frame families at 0 15/29, CA <6in 12/36, BV 0/36.](figures/ple-1050-fig6-failure-breakdown.png)
 
 **Figure 6 (failure breakdown).** 4/4 v1 tasks completed, but frame 0.1665 (verifier PASS), foundation 0.078125, eor not re-graded, data-center 0.0 GEOMETRY_INVALID; 15/29 frame families scored 0; CA 12/36 below 6 in (4/36 below 5 in) vs BV 0/36.
 
@@ -173,7 +173,7 @@ deduction would far outweigh $3.33 (objective +0.000007). BV was therefore
 selected and CA rejected, forgoing the $3.33 saving. Both packages remain
 hash-locked for audit (Section 7).
 
-![Figure 3 alt text: paired comparison of BV and CA showing near-identical cost, 412253.61 versus 412250.28 dollars, but minimum bar spacing 6.148 inches for BV versus 4.664 inches for CA against a 6 inch reference line.](ple-1010-fig3-bv-vs-ca.png)
+![Figure 3 alt text: paired comparison of BV and CA showing near-identical cost, 412253.61 versus 412250.28 dollars, but minimum bar spacing 6.148 inches for BV versus 4.664 inches for CA against a 6 inch reference line.](figures/ple-1010-fig3-bv-vs-ca.png)
 
 **Figure 3 (Section 6).** BV versus CA: cost differs by only $3.33
 ($412,253.61 vs $412,250.28) while minimum bar spacing drops from 6.148 in
