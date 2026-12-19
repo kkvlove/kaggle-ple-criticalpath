@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Inside Codespace. Needs GEMINI_API_KEY secret (free AI Studio, no billing).
+# Optional TASKS=task1,task2 to run subset (quota!). Default all 29.
+set -euo pipefail
+cd "$(dirname "$0")"
+: "${GEMINI_API_KEY:?set GEMINI_API_KEY secret first}"
+command -v docker >/dev/null && docker info >/dev/null
+command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+uv tool install harbor==0.20.0 --with websockets || true
+[ -d ple ] || git clone --depth 1 https://github.com/google-research/ple.git ple
+[ -d entry ] || { mkdir -p entry && tar xzf entry.tar.gz -C entry; }
+export HARNESS_MAX_CALLS="${HARNESS_MAX_CALLS:-18}" PROXY_MAX_CALLS="${PROXY_MAX_CALLS:-18}"
+export MODEL_PROXY_KEY="$(openssl rand -hex 24)" MODEL_PROXY_URL=http://localhost:4000
+python3 free_proxy.py > proxy.log 2>&1 &
+for i in $(seq 1 30); do curl -sf http://localhost:4000/health >/dev/null && break || sleep 2; done
+cd ple
+uv run python -m kit validate ../entry
+if [ -n "${TASKS:-}" ]; then uv run python eval/run.py ../entry --tasks "$TASKS" ${TASKS_DIR:+--tasks-dir "$TASKS_DIR"};
+else uv run python eval/run.py ../entry ${TASKS_DIR:+--tasks-dir "$TASKS_DIR"}; fi
+uv run python -m kit artifacts ../entry
+uv run python -m kit check ../entry
+echo "DONE tar: tar czf ../artifacts.tar.gz -C ../entry artifacts"
