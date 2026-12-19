@@ -1,0 +1,126 @@
+name: ple-run
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ple-run.yml"
+      - "ple-run/entry.tar.gz.b64"
+      - "ple-run/free_proxy.py"
+      - "ple-run/run-free.sh"
+      - "ple-run/trigger.txt"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "preflight or run"
+        default: "preflight"
+permissions:
+  contents: write
+concurrency:
+  group: ple-run
+  cancel-in-progress: false
+jobs:
+  ple:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      HARNESS_MAX_CALLS: "18"
+      PROXY_MAX_CALLS: "18"
+      ENTRY_SHA256: "57bda7d29f641f3bb039c0e11d5475d23d05a8dbcfc411dc47929529d40902c9"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decide mode
+        id: mode
+        run: |
+          MODE=preflight
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mode }}" = "run" ]; then MODE=run; fi
+          case "${{ github.event.head_commit.message }}" in *"[ple-run]"*) MODE=run;; esac
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "MODE=$MODE"
+      - name: Preflight zero model calls
+        env:
+          HAS_SECRET: ${{ secrets.GEMINI_API_KEY != '' }}
+        run: |
+          set -x
+          mkdir -p ple-run/results
+          {
+            echo "mode=${{ steps.mode.outputs.mode }}"
+            echo "secret_present=$HAS_SECRET"
+            echo "HARNESS_MAX_CALLS=$HARNESS_MAX_CALLS PROXY_MAX_CALLS=$PROXY_MAX_CALLS"
+            nproc; free -h; df -h /
+            docker --version; docker info --format '{{.ServerVersion}} {{.NCPU}} {{.MemTotal}}'
+          } | tee ple-run/results/preflight.txt
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h / | tee -a ple-run/results/preflight.txt
+          cd ple-run
+          base64 -d entry.tar.gz.b64 > entry.tar.gz
+          echo "$ENTRY_SHA256  entry.tar.gz" | sha256sum -c -
+          grep -n 'HARNESS_MAX_CALLS:-18' run-free.sh
+          grep -n 'PROXY_MAX_CALLS:-18' run-free.sh
+          grep -n 'PROXY_MAX_CALLS", "18"' free_proxy.py
+          mkdir -p entry && tar xzf entry.tar.gz -C entry
+          grep -n "HARNESS_MAX_CALLS" entry/serve.py | head
+          grep -n "max_retries=0\|max_retries = 0" entry/serve.py | head || true
+          echo "hard_tops_verified=true" | tee -a results/preflight.txt
+      - name: Clone PLE kit and validate entry
+        run: |
+          cd ple-run
+          [ -d ple ] || git clone --depth 1 https://github.com/google-research/ple.git ple
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          uv tool install harbor==0.20.0 --with websockets || true
+          cd ple
+          uv run python -m kit validate ../entry 2>&1 | tee ../results/kit-validate.txt
+          echo "--- foundation-strategy task files ---" | tee -a ../results/preflight.txt
+          find . -maxdepth 4 -iname "*foundation-strategy*" | head -n 50 | tee -a ../results/preflight.txt
+      - name: Single task image pull or build check
+        run: |
+          cd ple-run
+          DF=$(find ple -path "*foundation-strategy*" -name Dockerfile | head -n 1)
+          echo "task_dockerfile=$DF" | tee -a results/preflight.txt
+          if [ -n "$DF" ]; then
+            grep -i "^FROM" "$DF" | tee -a results/preflight.txt || true
+            timeout 1500 docker build -t ple-foundation-strategy:preflight "$(dirname "$DF")" 2>&1 | tail -n 30 | tee results/image-build-tail.txt
+            echo "image_build_exit=${PIPESTATUS[0]}" | tee -a results/preflight.txt
+          else
+            echo "image_build=skipped_no_dockerfile_found" | tee -a results/preflight.txt
+          fi
+          df -h / | tee -a results/preflight.txt
+          docker system df | tee -a results/preflight.txt || true
+      - name: Run foundation-strategy one task low-call
+        if: steps.mode.outputs.mode == 'run'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TASKS: foundation-strategy
+        run: |
+          cd ple-run
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "BLOCKER: GEMINI_API_KEY Actions secret not set; zero model calls burned" | tee results/run-blocker.txt
+            exit 1
+          fi
+          set +e
+          bash run-free.sh > results/run.log 2>&1
+          echo "run_exit=$?" | tee results/run-exit.txt
+          tail -n 80 results/run.log
+          cp -f proxy.log results/proxy.log 2>/dev/null || true
+          grep -c "upstream call" results/proxy.log > results/upstream-calls.txt 2>/dev/null || echo 0 > results/upstream-calls.txt
+          grep -i "429\|RESOURCE_EXHAUSTED\|retryDelay\|quota" results/run.log results/proxy.log > results/quota-hits.txt 2>/dev/null || true
+          if [ -d entry/artifacts ]; then
+            find entry/artifacts -type f | head -n 100 > results/artifacts-list.txt
+            tar czf results/artifacts.tar.gz -C entry artifacts || true
+            base64 -w 76 results/artifacts.tar.gz > results/artifacts.tar.gz.b64 || true
+            rm -f results/artifacts.tar.gz
+          fi
+          ls -la results/
+      - name: Commit results back
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p "ple-run/results/${{ github.run_id }}"
+          cp -f ple-run/results/*.txt "ple-run/results/${{ github.run_id }}/" 2>/dev/null || true
+          cp -f ple-run/results/*.log "ple-run/results/${{ github.run_id }}/" 2>/dev/null || true
+          cp -f ple-run/results/*.b64 "ple-run/results/${{ github.run_id }}/" 2>/dev/null || true
+          echo "run_id=${{ github.run_id }} mode=${{ steps.mode.outputs.mode }} sha=${{ github.sha }}" > "ple-run/results/${{ github.run_id }}/summary.txt"
+          git add "ple-run/results/${{ github.run_id }}"
+          git commit -m "ple-run results ${{ github.run_id }} [skip ci]" || echo "nothing to commit"
+          git push || echo "push failed"
