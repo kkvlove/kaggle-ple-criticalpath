@@ -1,0 +1,5 @@
+`harbor==0.20.0` is already installed
+ok: ple-harness-v2, google-cloud/gemini-3.8-flash (Gemini 3.8 Flash); egress none
+downloading 1 dev task(s) from huggingface.co/datasets/google/physical-engineerings-last-exam (commit cff3e546812e) into /home/runner/.cache/plebench/tasks/cff3e546812e6528c2671ee3a513136254361d78 ...
+Fetching 73 files:   0%|          | 0/73 [00:00<?, ?it/s]Fetching 73 files:   0%|          | 0/73 [00:00<?, ?it/s]
+dev tasks: https://huggingface.co/datasets/google/physical-engineerings-last-exam refused the download (GatedRepoError): set HF_TOKEN to a token that can read it (while the dataset is gated, request access on that page, signed in to Hugging Face, and use a token of the account that was granted it)
