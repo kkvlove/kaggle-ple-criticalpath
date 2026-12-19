@@ -25,7 +25,7 @@ jobs:
     env:
       HARNESS_MAX_CALLS: "18"
       PROXY_MAX_CALLS: "18"
-      ENTRY_SHA256: "57bda7d29f641f3bb039c0e11d5475d23d05a8dbcfc411dc47929529d40902c9"
+      ENTRY_SHA256: "5fac975166f71832c1300d5e62e77879a4763940eb4fe73fd18b9acad3703b3c"
     steps:
       - uses: actions/checkout@v4
       - name: Decide mode
