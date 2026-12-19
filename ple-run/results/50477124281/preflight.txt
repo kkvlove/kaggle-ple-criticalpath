@@ -1,0 +1,24 @@
+mode=preflight
+secret_present=false
+HARNESS_MAX_CALLS=18 PROXY_MAX_CALLS=18
+4
+               total        used        free      shared  buff/cache   available
+Mem:            15Gi       1.2Gi        12Gi        40Mi       1.6Gi        14Gi
+Swap:          3.0Gi          0B       3.0Gi
+Filesystem            Size  Used Avail Use% Mounted on
+/dev/mapper/cow-root  145G   56G   90G  39% /
+Docker version 29.4.2, build 055a478
+29.4.2 4 16463368192
+Filesystem            Size  Used Avail Use% Mounted on
+/dev/mapper/cow-root  145G   32G  113G  23% /
+hard_tops_verified=true
+--- foundation-strategy task files ---
+task_dockerfile=
+image_build=skipped_no_dockerfile_found
+Filesystem            Size  Used Avail Use% Mounted on
+/dev/mapper/cow-root  145G   33G  113G  23% /
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          6         0         3.768GB   3.768GB (99%)
+Containers      0         0         0B        0B
+Local Volumes   0         0         0B        0B
+Build Cache     0         0         0B        0B
