@@ -1,0 +1,5 @@
+entry/artifacts/manifest.json
+entry/artifacts/.gitattributes
+entry/artifacts/.gitignore
+entry/artifacts/foundation-strategy/trajectory.json
+entry/artifacts/foundation-strategy/final_message.md
