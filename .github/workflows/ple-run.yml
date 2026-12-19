@@ -90,6 +90,7 @@ jobs:
         if: steps.mode.outputs.mode == 'run'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           TASKS: foundation-strategy
         run: |
           cd ple-run
