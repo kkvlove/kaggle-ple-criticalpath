@@ -1,0 +1,51 @@
+`harbor==0.20.0` is already installed
+ok: ple-harness-v2, google-cloud/gemini-3.8-flash (Gemini 3.8 Flash); egress none
+downloading 1 dev task(s) from huggingface.co/datasets/google/physical-engineerings-last-exam (commit cff3e546812e) into /home/runner/.cache/plebench/tasks/cff3e546812e6528c2671ee3a513136254361d78 ...
+Fetching 73 files:   0%|          | 0/73 [00:00<?, ?it/s]Fetching 73 files:   1%|▏         | 1/73 [00:00<00:08,  8.63it/s]Fetching 73 files:   5%|▌         | 4/73 [00:00<00:03, 17.82it/s]Fetching 73 files:   8%|▊         | 6/73 [00:00<00:04, 14.15it/s]Fetching 73 files:  11%|█         | 8/73 [00:00<00:05, 12.95it/s]Fetching 73 files:  14%|█▎        | 10/73 [00:00<00:05, 12.47it/s]Fetching 73 files:  16%|█▋        | 12/73 [00:00<00:04, 14.03it/s]Fetching 73 files:  21%|██        | 15/73 [00:00<00:03, 17.54it/s]Fetching 73 files:  27%|██▋       | 20/73 [00:01<00:02, 23.75it/s]Fetching 73 files:  37%|███▋      | 27/73 [00:01<00:01, 35.24it/s]Fetching 73 files:  42%|████▏     | 31/73 [00:01<00:01, 30.51it/s]Fetching 73 files:  48%|████▊     | 35/73 [00:01<00:01, 30.10it/s]Fetching 73 files:  53%|█████▎    | 39/73 [00:01<00:01, 23.49it/s]Fetching 73 files:  58%|█████▊    | 42/73 [00:02<00:01, 17.36it/s]Fetching 73 files:  62%|██████▏   | 45/73 [00:02<00:01, 18.84it/s]Fetching 73 files:  67%|██████▋   | 49/73 [00:02<00:01, 22.57it/s]Fetching 73 files:  74%|███████▍  | 54/73 [00:02<00:00, 27.73it/s]Fetching 73 files:  79%|███████▉  | 58/73 [00:02<00:00, 28.89it/s]Fetching 73 files:  86%|████████▋ | 63/73 [00:02<00:00, 33.31it/s]Fetching 73 files:  93%|█████████▎| 68/73 [00:02<00:00, 37.26it/s]Fetching 73 files: 100%|██████████| 73/73 [00:02<00:00, 37.27it/s]Fetching 73 files: 100%|██████████| 73/73 [00:02<00:00, 25.04it/s]
+rubric and checks-judge tasks are judged by claude-opus-5-5 at http://localhost:4000/v1 (JUDGE_* to change)
+building ple-harness-v2 ...
+attempt 1: 1 task(s), 1 at a time; Harbor writes /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20261220-081746/attempt1/harbor.log (tail -f it to follow)
+
+task                 score  status
+foundation-strategy  0.000  ok (1021 s)
+
+ple-harness-v2 (google-cloud/gemini-3.8-flash): 0.000 over 1 task(s)
+results: /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20261220-081746/results.json
+
+artifacts: 1 task(s) in /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20261220-081746/artifacts
+  /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry/artifacts: replaced foundation-strategy
+artifacts/: 0 of 29 dev tasks usable, 1 empty, 28 missing
+  REFUSED  no dev task in artifacts/ has usable artifacts (see each task's reasons)
+  warning  28 of 29 dev tasks have no folder and count 0: data-hall-mep-routing, fire-test-validation-memo, data-hall-mep-routing-offset, eor-review-corrections, landscape-sheet-revision and 23 more
+  warning  manifest.json records no harness (a run with --url, or of an entry outside a git repository): nothing ties these artifacts to the harness you submit
+  missing  data-hall-mep-routing
+  missing  fire-test-validation-memo
+  missing  data-hall-mep-routing-offset
+  missing  eor-review-corrections
+  empty    foundation-strategy  (0 file(s), 0.0 MiB)
+           refused: nothing this task's grader reads: no file under files/ (its grader does not read final_message.md)
+  missing  landscape-sheet-revision
+  missing  data-center-site-model
+  missing  engineers-estimate-check
+  missing  footing-settlement-verification
+  missing  solar-supplemental-review
+  missing  solar-witness-test-package
+  missing  frame-extension-method
+  missing  fire-solve-convergence
+  missing  les-mesh-resolution
+  missing  mv-conveyance-study
+  missing  data-hall-device-takeoff
+  missing  division-26-specifications
+  missing  heat-rejection-life-cycle-cost
+  missing  cooling-water-flush-plan
+  missing  wind-diaphragm-shear
+  missing  seismic-diaphragm-shear
+  missing  roof-deck-design
+  missing  fill-compaction-acceptance
+  missing  shoring-design-verification
+  missing  emergency-spillway-check
+  missing  pre-application-capacity-response
+  missing  permission-to-operate-memo
+  missing  backfeed-energization-reply
+  missing  lv-cable-sizing
+not ready to commit: the server would refuse these artifacts (the REFUSED lines above); fix what they say, run the dev set again, and commit then
