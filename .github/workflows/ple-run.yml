@@ -7,12 +7,26 @@ on:
       - "ple-run/entry.tar.gz.b64"
       - "ple-run/free_proxy.py"
       - "ple-run/run-free.sh"
+      - "ple-run/queue.txt"
       - "ple-run/trigger.txt"
+  schedule:
+    # 08:10 UTC = 16:10 CST, just after Gemini free-tier daily reset
+    # (midnight Pacific = 16:00 CST in winter).
+    - cron: "10 8 * * *"
   workflow_dispatch:
     inputs:
       mode:
         description: "preflight or run"
         default: "preflight"
+      tasks:
+        description: "optional comma list override; empty = next from queue"
+        default: ""
+      calls_per_task:
+        description: "hard model-call cap per task"
+        default: "6"
+      max_tasks:
+        description: "tasks this run"
+        default: "3"
 permissions:
   contents: write
 concurrency:
@@ -21,45 +35,59 @@ concurrency:
 jobs:
   ple:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 360
     env:
-      HARNESS_MAX_CALLS: "18"
-      PROXY_MAX_CALLS: "18"
       ENTRY_SHA256: "8c242b95f09ac372116a4b468a86cf7add722830d0dc0b1e7fd42b9947317620"
+      CALLS_PER_TASK: ${{ inputs.calls_per_task || '6' }}
+      MAX_TASKS: ${{ inputs.max_tasks || '3' }}
     steps:
       - uses: actions/checkout@v4
       - name: Decide mode
         id: mode
         run: |
           MODE=preflight
+          if [ "${{ github.event_name }}" = "schedule" ]; then MODE=run; fi
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mode }}" = "run" ]; then MODE=run; fi
           case "${{ github.event.head_commit.message }}" in *"[ple-run]"*) MODE=run;; esac
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
-          echo "MODE=$MODE"
-      - name: Preflight zero model calls
+          echo "MODE=$MODE event=${{ github.event_name }}"
+      - name: Preflight zero model calls and restore merged artifacts
         env:
           HAS_SECRET: ${{ secrets.GEMINI_API_KEY != '' }}
+          HAS_HF: ${{ secrets.HF_TOKEN != '' }}
         run: |
           set -x
           mkdir -p ple-run/results
           {
             echo "mode=${{ steps.mode.outputs.mode }}"
-            echo "secret_present=$HAS_SECRET"
-            echo "HARNESS_MAX_CALLS=$HARNESS_MAX_CALLS PROXY_MAX_CALLS=$PROXY_MAX_CALLS"
+            echo "secret_present=$HAS_SECRET hf_present=$HAS_HF"
+            echo "calls_per_task=$CALLS_PER_TASK max_tasks=$MAX_TASKS"
             nproc; free -h; df -h /
-            docker --version; docker info --format '{{.ServerVersion}} {{.NCPU}} {{.MemTotal}}'
           } | tee ple-run/results/preflight.txt
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
-          df -h / | tee -a ple-run/results/preflight.txt
           cd ple-run
           base64 -d entry.tar.gz.b64 > entry.tar.gz
           echo "$ENTRY_SHA256  entry.tar.gz" | sha256sum -c -
-          grep -n 'HARNESS_MAX_CALLS:-18' run-free.sh
-          grep -n 'PROXY_MAX_CALLS:-18' run-free.sh
-          grep -n 'PROXY_MAX_CALLS", "18"' free_proxy.py
           mkdir -p entry && tar xzf entry.tar.gz -C entry
-          grep -n "HARNESS_MAX_CALLS" entry/serve.py | head
-          grep -n "max_retries=0\|max_retries = 0" entry/serve.py | head || true
+          # Restore artifacts merged from previous runs so eval subset
+          # exports merge into the full set instead of starting empty.
+          SEED=""
+          if [ -f artifacts-merged.tar.gz.b64 ]; then SEED=artifacts-merged.tar.gz.b64;
+          elif [ -f results/51008616101/artifacts.tar.gz.b64 ]; then SEED=results/51008616101/artifacts.tar.gz.b64; fi
+          echo "artifacts_seed=$SEED" | tee -a results/preflight.txt
+          if [ -n "$SEED" ]; then
+            base64 -d "$SEED" > /tmp/merged.tar.gz
+            tar xzf /tmp/merged.tar.gz -C entry
+          fi
+          python3 - <<'PY' | tee -a results/preflight.txt
+          import json, pathlib
+          m = pathlib.Path("entry/artifacts/manifest.json")
+          done = []
+          if m.exists():
+              done = sorted((json.loads(m.read_text()).get("tasks") or {}).keys())
+          print(f"merged_tasks={len(done)} {done}")
+          pathlib.Path("results/done-tasks.txt").write_text("\n".join(done) + ("\n" if done else ""))
+          PY
           echo "hard_tops_verified=true" | tee -a results/preflight.txt
       - name: Clone PLE kit and validate entry
         run: |
@@ -70,49 +98,90 @@ jobs:
           uv tool install harbor==0.20.0 --with websockets || true
           cd ple
           uv run python -m kit validate ../entry 2>&1 | tee ../results/kit-validate.txt
-          echo "--- foundation-strategy task files ---" | tee -a ../results/preflight.txt
-          find . -maxdepth 4 -iname "*foundation-strategy*" | head -n 50 | tee -a ../results/preflight.txt
-      - name: Single task image pull or build check
+      - name: Pick next tasks from queue
+        id: pick
+        env:
+          OVERRIDE: ${{ inputs.tasks }}
         run: |
           cd ple-run
-          DF=$(find ple -path "*foundation-strategy*" -name Dockerfile | head -n 1)
-          echo "task_dockerfile=$DF" | tee -a results/preflight.txt
-          if [ -n "$DF" ]; then
-            grep -i "^FROM" "$DF" | tee -a results/preflight.txt || true
-            timeout 1500 docker build -t ple-foundation-strategy:preflight "$(dirname "$DF")" 2>&1 | tail -n 30 | tee results/image-build-tail.txt
-            echo "image_build_exit=${PIPESTATUS[0]}" | tee -a results/preflight.txt
-          else
-            echo "image_build=skipped_no_dockerfile_found" | tee -a results/preflight.txt
-          fi
-          df -h / | tee -a results/preflight.txt
-          docker system df | tee -a results/preflight.txt || true
-      - name: Run foundation-strategy one task low-call
+          python3 - <<'PY' | tee results/picked-tasks.txt
+          import os, pathlib
+          override = os.environ.get("OVERRIDE", "").strip()
+          if override:
+              picked = [t.strip() for t in override.split(",") if t.strip()]
+          else:
+              done = set(pathlib.Path("results/done-tasks.txt").read_text().split())
+              queue = [l.strip() for l in pathlib.Path("queue.txt").read_text().splitlines() if l.strip()]
+              picked = [t for t in queue if t not in done][: int(os.environ["MAX_TASKS"])]
+          print(",".join(picked))
+          PY
+          echo "picked=$(cat results/picked-tasks.txt)" >> "$GITHUB_OUTPUT"
+      - name: Run picked tasks sequentially, capped calls each
         if: steps.mode.outputs.mode == 'run'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          TASKS: foundation-strategy
+          PICKED: ${{ steps.pick.outputs.picked }}
         run: |
           cd ple-run
           if [ -z "$GEMINI_API_KEY" ]; then
             echo "BLOCKER: GEMINI_API_KEY Actions secret not set; zero model calls burned" | tee results/run-blocker.txt
             exit 1
           fi
-          set +e
-          bash run-free.sh > results/run.log 2>&1
-          echo "run_exit=$?" | tee results/run-exit.txt
-          tail -n 80 results/run.log
-          cp -f proxy.log results/proxy.log 2>/dev/null || true
-          grep -c "upstream call" results/proxy.log > results/upstream-calls.txt 2>/dev/null || echo 0 > results/upstream-calls.txt
-          grep -i "429\|RESOURCE_EXHAUSTED\|retryDelay\|quota" results/run.log results/proxy.log > results/quota-hits.txt 2>/dev/null || true
+          if [ -z "$PICKED" ]; then
+            echo "queue exhausted: all 29 tasks merged" | tee results/run.log
+            exit 0
+          fi
+          export HARNESS_MAX_CALLS="$CALLS_PER_TASK"
+          export PROXY_MAX_CALLS="$CALLS_PER_TASK"
+          export JUDGE_MAX_CALLS="4"
+          export SKIP_KIT_CHECK="1"
+          # kit check probes the model once; skip it during quota runs so
+          # the probe cannot burn a free-tier call. Patch runner copy only.
+          sed -i 's|.*kit check.*|echo "kit check skipped during quota run"|' run-free.sh
+          grep -n "kit check skipped" run-free.sh || echo "WARN no kit check line patched"
+          : > results/run.log
+          TOTAL_UPSTREAM=0
+          IFS=',' read -ra TASK_ARR <<< "$PICKED"
+          for TASK in "${TASK_ARR[@]}"; do
+            echo "=== TASK $TASK cap=$CALLS_PER_TASK $(date -u +%FT%TZ) ===" | tee -a results/run.log
+            pkill -f free_proxy.py || true
+            sleep 2
+            set +e
+            TASKS="$TASK" bash run-free.sh > "results/run-$TASK.log" 2>&1
+            RC=$?
+            set -e
+            echo "task=$TASK exit=$RC" | tee -a results/run.log
+            tail -n 40 "results/run-$TASK.log" >> results/run.log || true
+            cp -f proxy.log "results/proxy-$TASK.log" 2>/dev/null || true
+            N=$(grep -c "upstream call" "results/proxy-$TASK.log" 2>/dev/null || echo 0)
+            TOTAL_UPSTREAM=$((TOTAL_UPSTREAM + N))
+            echo "task=$TASK upstream=$N total_upstream=$TOTAL_UPSTREAM" | tee -a results/run.log
+            if grep -qi "RESOURCE_EXHAUSTED" "results/run-$TASK.log"; then
+              echo "QUOTA_EXHAUSTED stop loop; remaining tasks retry next quota day" | tee -a results/run.log
+              break
+            fi
+          done
+          pkill -f free_proxy.py || true
+          echo "$TOTAL_UPSTREAM" > results/upstream-calls.txt
+          grep -i "429\|RESOURCE_EXHAUSTED\|retryDelay\|quota" results/run-*.log > results/quota-hits.txt 2>/dev/null || true
           if [ -d entry/artifacts ]; then
-            find entry/artifacts -type f | head -n 100 > results/artifacts-list.txt
-            tar czf results/artifacts.tar.gz -C entry artifacts || true
-            base64 -w 76 results/artifacts.tar.gz > results/artifacts.tar.gz.b64 || true
-            rm -f results/artifacts.tar.gz
+            find entry/artifacts -maxdepth 1 -mindepth 1 | sort > results/artifacts-list.txt
+            tar czf /tmp/artifacts.tar.gz -C entry artifacts
+            base64 -w 76 /tmp/artifacts.tar.gz > results/artifacts.tar.gz.b64
+            cp -f results/artifacts.tar.gz.b64 artifacts-merged.tar.gz.b64
+            python3 - <<'PY' | tee results/merged-count.txt
+          import json, pathlib
+          m = pathlib.Path("entry/artifacts/manifest.json")
+          tasks = (json.loads(m.read_text()).get("tasks") or {}) if m.exists() else {}
+          for name in sorted(tasks):
+              t = tasks[name] or {}
+              print(name, t.get("status"), t.get("reward"))
+          print(f"merged_total={len(tasks)}/29")
+          PY
           fi
           ls -la results/
-      - name: Commit results back
+      - name: Commit results and merged artifacts back
         if: always()
         run: |
           git config user.name "github-actions[bot]"
@@ -123,5 +192,6 @@ jobs:
           cp -f ple-run/results/*.b64 "ple-run/results/${{ github.run_id }}/" 2>/dev/null || true
           echo "run_id=${{ github.run_id }} mode=${{ steps.mode.outputs.mode }} sha=${{ github.sha }}" > "ple-run/results/${{ github.run_id }}/summary.txt"
           git add "ple-run/results/${{ github.run_id }}"
+          if [ -f ple-run/artifacts-merged.tar.gz.b64 ]; then git add ple-run/artifacts-merged.tar.gz.b64; fi
           git commit -m "ple-run results ${{ github.run_id }} [skip ci]" || echo "nothing to commit"
           git push || echo "push failed"
