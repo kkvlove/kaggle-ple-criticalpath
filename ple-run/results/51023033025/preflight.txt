@@ -1,0 +1,12 @@
+mode=preflight
+secret_present=true hf_present=true
+calls_per_task=6 max_tasks=3
+4
+               total        used        free      shared  buff/cache   available
+Mem:            15Gi       1.3Gi        13Gi        40Mi       1.6Gi        14Gi
+Swap:          3.0Gi          0B       3.0Gi
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   59G   86G  41% /
+artifacts_seed=results/51008616101/artifacts.tar.gz.b64
+merged_tasks=1 ['foundation-strategy']
+hard_tops_verified=true
