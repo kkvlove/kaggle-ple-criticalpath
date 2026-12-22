@@ -1,0 +1,6 @@
+entry/artifacts/.gitignore
+entry/artifacts/manifest.json
+entry/artifacts/.gitattributes
+entry/artifacts/foundation-strategy/trajectory.json
+entry/artifacts/foundation-strategy/final_message.md
+entry/artifacts/foundation-strategy/files/filesystem/dc_structural__foundation_strategy__blind/output/submission.zip

@@ -1,0 +1,1 @@
+results/run.log:[FAIL] model: google-cloud/gemini-3.8-flash through the egress proxy: HTTP 429: {"error": {"message": "proxy call budget exhausted", "code": 429}}

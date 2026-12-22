@@ -1,0 +1,88 @@
+`harbor==0.20.0` is already installed
+ok: ple-harness-v2, google-cloud/gemini-3.8-flash (Gemini 3.8 Flash); egress none
+downloading 1 dev task(s) from huggingface.co/datasets/google/physical-engineerings-last-exam (commit a10b6d1b5653) into /home/runner/.cache/plebench/tasks/a10b6d1b56534e2b029615b9df903e13d0a20ad7 ...
+Fetching 73 files:   0%|          | 0/73 [00:00<?, ?it/s]Fetching 73 files:   1%|▏         | 1/73 [00:00<00:10,  6.82it/s]Fetching 73 files:   5%|▌         | 4/73 [00:00<00:04, 16.35it/s]Fetching 73 files:   8%|▊         | 6/73 [00:00<00:04, 14.58it/s]Fetching 73 files:  11%|█         | 8/73 [00:00<00:04, 13.57it/s]Fetching 73 files:  14%|█▎        | 10/73 [00:00<00:04, 13.30it/s]Fetching 73 files:  16%|█▋        | 12/73 [00:00<00:04, 13.08it/s]Fetching 73 files:  22%|██▏       | 16/73 [00:01<00:03, 18.75it/s]Fetching 73 files:  29%|██▉       | 21/73 [00:01<00:02, 25.00it/s]Fetching 73 files:  37%|███▋      | 27/73 [00:01<00:01, 31.76it/s]Fetching 73 files:  42%|████▏     | 31/73 [00:01<00:01, 32.16it/s]Fetching 73 files:  48%|████▊     | 35/73 [00:01<00:01, 29.88it/s]Fetching 73 files:  53%|█████▎    | 39/73 [00:01<00:01, 20.35it/s]Fetching 73 files:  58%|█████▊    | 42/73 [00:02<00:02, 14.55it/s]Fetching 73 files:  62%|██████▏   | 45/73 [00:02<00:01, 15.49it/s]Fetching 73 files:  68%|██████▊   | 50/73 [00:02<00:01, 19.10it/s]Fetching 73 files:  74%|███████▍  | 54/73 [00:02<00:00, 22.54it/s]Fetching 73 files:  78%|███████▊  | 57/73 [00:02<00:00, 23.50it/s]Fetching 73 files:  86%|████████▋ | 63/73 [00:02<00:00, 30.38it/s]Fetching 73 files:  93%|█████████▎| 68/73 [00:03<00:00, 34.64it/s]Fetching 73 files: 100%|██████████| 73/73 [00:03<00:00, 24.63it/s]Fetching 73 files: 100%|██████████| 73/73 [00:03<00:00, 21.72it/s]
+rubric and checks-judge tasks are judged by claude-opus-5-5 at http://localhost:4000/v1 (JUDGE_* to change)
+building ple-harness-v2 ...
+attempt 1: 1 task(s), 1 at a time; Harbor writes /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20261222-081951/attempt1/harbor.log (tail -f it to follow)
+
+task                 score  status
+foundation-strategy  0.259  ok (2783 s)
+
+ple-harness-v2 (google-cloud/gemini-3.8-flash): 0.259 over 1 task(s)
+results: /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20261222-081951/results.json
+
+artifacts: 1 task(s) in /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20261222-081951/artifacts
+  /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry/artifacts: replaced foundation-strategy
+artifacts/: 1 of 29 dev tasks usable, 28 missing
+  warning  28 of 29 dev tasks have no folder and count 0: data-hall-mep-routing, fire-test-validation-memo, data-hall-mep-routing-offset, eor-review-corrections, landscape-sheet-revision and 23 more
+  warning  manifest.json records no harness (a run with --url, or of an entry outside a git repository): nothing ties these artifacts to the harness you submit
+  missing  data-hall-mep-routing
+  missing  fire-test-validation-memo
+  missing  data-hall-mep-routing-offset
+  missing  eor-review-corrections
+  ok       foundation-strategy  (1 file(s), 0.2 MiB)
+  missing  landscape-sheet-revision
+  missing  data-center-site-model
+  missing  engineers-estimate-check
+  missing  footing-settlement-verification
+  missing  solar-supplemental-review
+  missing  solar-witness-test-package
+  missing  frame-extension-method
+  missing  fire-solve-convergence
+  missing  les-mesh-resolution
+  missing  mv-conveyance-study
+  missing  data-hall-device-takeoff
+  missing  division-26-specifications
+  missing  heat-rejection-life-cycle-cost
+  missing  cooling-water-flush-plan
+  missing  wind-diaphragm-shear
+  missing  seismic-diaphragm-shear
+  missing  roof-deck-design
+  missing  fill-compaction-acceptance
+  missing  shoring-design-verification
+  missing  emergency-spillway-check
+  missing  pre-application-capacity-response
+  missing  permission-to-operate-memo
+  missing  backfeed-energization-reply
+  missing  lv-cable-sizing
+commit them with the harness: git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry add -A && git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry commit -m 'dev artifacts'
+artifacts/: 1 of 29 dev tasks usable, 28 missing
+  warning  28 of 29 dev tasks have no folder and count 0: data-hall-mep-routing, fire-test-validation-memo, data-hall-mep-routing-offset, eor-review-corrections, landscape-sheet-revision and 23 more
+  warning  manifest.json records no harness (a run with --url, or of an entry outside a git repository): nothing ties these artifacts to the harness you submit
+  missing  data-hall-mep-routing
+  missing  fire-test-validation-memo
+  missing  data-hall-mep-routing-offset
+  missing  eor-review-corrections
+  ok       foundation-strategy  (1 file(s), 0.2 MiB)
+  missing  landscape-sheet-revision
+  missing  data-center-site-model
+  missing  engineers-estimate-check
+  missing  footing-settlement-verification
+  missing  solar-supplemental-review
+  missing  solar-witness-test-package
+  missing  frame-extension-method
+  missing  fire-solve-convergence
+  missing  les-mesh-resolution
+  missing  mv-conveyance-study
+  missing  data-hall-device-takeoff
+  missing  division-26-specifications
+  missing  heat-rejection-life-cycle-cost
+  missing  cooling-water-flush-plan
+  missing  wind-diaphragm-shear
+  missing  seismic-diaphragm-shear
+  missing  roof-deck-design
+  missing  fill-compaction-acceptance
+  missing  shoring-design-verification
+  missing  emergency-spillway-check
+  missing  pre-application-capacity-response
+  missing  permission-to-operate-memo
+  missing  backfeed-energization-reply
+  missing  lv-cable-sizing
+[PASS] submission.yaml: ple-harness-v2: google-cloud/gemini-3.8-flash, egress none
+[WARN] files: this folder is below the root of its git repository (/home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath), and the server builds a repository with submission.yaml at its root: what is committed is checked in a repository of its own
+[PASS] build: bundle 115 MiB, reused: files, install and builder unchanged since the last build (--rebuild to build anyway); image plebench-serve:e5605561fed7fe05
+[FAIL] model: google-cloud/gemini-3.8-flash through the egress proxy: HTTP 429: {"error": {"message": "proxy call budget exhausted", "code": 429}}
+  check the key, the model name and that its host is reachable
+
+not ready: fix the FAIL lines above (logs in /home/runner/.cache/plebench/ple-harness-v2)
