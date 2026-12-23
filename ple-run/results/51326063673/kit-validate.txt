@@ -1,0 +1,4 @@
+Using CPython 3.14.4 interpreter at: /usr/bin/python3
+Creating virtual environment at: .venv
+Installed 17 packages in 12ms
+ok: ple-harness-v2, google-cloud/gemini-3.8-flash (Gemini 3.8 Flash); egress none
