@@ -1,0 +1,10 @@
+entry/artifacts/.gitattributes
+entry/artifacts/.gitignore
+entry/artifacts/emergency-spillway-check
+entry/artifacts/engineers-estimate-check
+entry/artifacts/fill-compaction-acceptance
+entry/artifacts/footing-settlement-verification
+entry/artifacts/foundation-strategy
+entry/artifacts/landscape-sheet-revision
+entry/artifacts/manifest.json
+entry/artifacts/shoring-design-verification
