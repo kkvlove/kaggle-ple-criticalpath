@@ -1,0 +1,7 @@
+entry/artifacts/.gitattributes
+entry/artifacts/.gitignore
+entry/artifacts/engineers-estimate-check
+entry/artifacts/footing-settlement-verification
+entry/artifacts/foundation-strategy
+entry/artifacts/manifest.json
+entry/artifacts/shoring-design-verification

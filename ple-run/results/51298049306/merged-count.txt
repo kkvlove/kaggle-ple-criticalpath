@@ -1,0 +1,5 @@
+engineers-estimate-check None 0.0
+footing-settlement-verification None 0.0
+foundation-strategy None 0.259375
+shoring-design-verification None 0.0
+merged_total=4/29
