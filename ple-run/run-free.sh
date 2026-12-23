@@ -4,6 +4,13 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${GEMINI_API_KEY:?set GEMINI_API_KEY secret first}"
+# Disk fix 2026-12-23: run 51288222880 died No space left (harbor docker
+# images accumulate across sequential tasks). Free runner bloat + prune
+# docker at start (clears previous task) and end of each task.
+sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell /usr/share/miniconda /opt/microsoft 2>/dev/null || true
+sudo apt-get clean 2>/dev/null || true
+docker system prune -af --volumes >/dev/null 2>&1 || true
+df -h / || true
 command -v docker >/dev/null && docker info >/dev/null
 command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -20,4 +27,6 @@ if [ -n "${TASKS:-}" ]; then uv run python eval/run.py ../entry --tasks "$TASKS"
 else uv run python eval/run.py ../entry ${TASKS_DIR:+--tasks-dir "$TASKS_DIR"}; fi
 uv run python -m kit artifacts ../entry
 uv run python -m kit check ../entry
+docker system prune -af --volumes >/dev/null 2>&1 || true
+df -h / || true
 echo "DONE tar: tar czf ../artifacts.tar.gz -C ../entry artifacts"
