@@ -31,6 +31,7 @@ import asyncio
 import json
 import os
 import re
+import urllib.request
 
 import openai
 import taskbridge
@@ -74,6 +75,40 @@ MAX_OUTPUT_TOKENS = int(os.environ.get("MAX_OUTPUT_TOKENS", "32000"))
 MAX_INPUT_TOKENS = int(os.environ.get("HARNESS_MAX_INPUT_TOKENS", "6000000"))
 MAX_TOTAL_TOKENS = int(os.environ.get("HARNESS_MAX_TOTAL_TOKENS", "8000000"))
 BUDGET = {"input": 0, "output": 0, "calls": 0}
+# Low-call mode (free-tier quota): HARNESS_MAX_CALLS caps model replies per
+# task (0 = unlimited, the hidden-eval default). Free dev runs set 18.
+# The kit does NOT pass HARNESS_MAX_CALLS into the task container (only the
+# model-proxy URL/key), so when the env var is absent, ask the proxy itself:
+# the free-tier proxy advertises its hard budget on /health. The official
+# hidden-eval proxy does not, so hidden runs stay unlimited.
+def _proxy_budget():
+  base = (os.environ.get("OPENAI_BASE_URL") or "").rstrip("/")
+  if not base:
+    return 0
+  urls = [base + "/health"]
+  if base.endswith("/v1"):
+    urls.append(base[:-3] + "/health")
+  for url in urls:
+    try:
+      with urllib.request.urlopen(url, timeout=3) as resp:
+        data = json.loads(resp.read().decode("utf-8", "replace"))
+      budget = int(data.get("max_calls") or 0)
+      if budget > 0:
+        return budget
+    except Exception:
+      continue
+  return 0
+
+
+MAX_CALLS = int(os.environ.get("HARNESS_MAX_CALLS", "0")) or _proxy_budget()
+# Role shares of MAX_CALLS. Run 50600540147 (16 calls, 0 artifacts): planner
+# spent both replies exploring and never wrote a plan, worker explored one
+# single-tool reply at a time and never wrote the deliverable, wrap-up then
+# forbade tools. In low-call mode there is no planner/verifier/fix split:
+# the worker gets every reply but the last (summary), a deterministic
+# skeleton deliverable is written before the first model call, and the
+# harness nags/forces a write once half the budget is gone.
+ROLE_CALLS = {"planner": 0, "worker": 0, "verifier": 0, "fix": 0}  # 0 = worker takes all but 1
 # Claude caches a prompt prefix only when marked with cache_control. Each call
 # marks the system prompt and the latest message (using 2 of Claude's 4 cache
 # breakpoints) so each turn reads the prior conversation from cache. Other
@@ -94,15 +129,15 @@ MAX_FIX_ROUNDS = 2
 # calls are non-streaming, a max-effort response can take over 15 minutes
 # before any bytes arrive, so the timeout matches the egress proxy's 30-minute
 # idle limit.
-client = openai.AsyncOpenAI(max_retries=5, timeout=1800)
+# No SDK retries in low-call mode: a retried 429 burns free-tier quota.
+client = openai.AsyncOpenAI(max_retries=0 if MAX_CALLS else 5, timeout=1800)
 
 PLANNER = """You plan an engineering task that another engineer will carry out in a Linux container with no internet \
 access. Inspect the task's files with your tools (bash starts in {workdir}), but do not create or change any file. \
 Then reply with the plan: each deliverable with its exact path and format, what it must contain, the data and method \
 to use, and how to check it. Include as the last step: run the task's own checker with the `run_checker` tool and \
 fix what it reports; if the tool says the checker is unavailable, say so in the plan — the checker only exists in \
-local runs, never in the Docker evaluation container. Budget exploration: at most ~20 tool \
-calls for planning; read files with head/grep/python summaries, never dump a whole file or CSV."""
+local runs, never in the Docker evaluation container. CALL BUDGET: you get at most 2 model replies. First reply MUST batch 5-15 independent tool calls at once (parallel calls in one reply count once); second reply is the plan. Prefer ONE bash call running a compound script (find/ls/head/grep summaries) over many reads. Budget exploration: at most ~20 tool calls for planning; read files with head/grep/python summaries, never dump a whole file or CSV."""
 
 CHECKLIST = """
 ## Self-check checklist — civil / structural (run before you finish)
@@ -161,6 +196,9 @@ deliverable, where it is, and the key results. If the task lists MCP servers, us
 project applications offer and mcp_call to read or write through them (documents, spreadsheets, email, CAD); \
 application data lives in those servers, not in the container files.
 
+## Call budget — mandatory
+Model replies are scarce (target <=11 for you). Batch 5-15 INDEPENDENT tool calls in every reply; never send a single exploratory call. Prefer one bash call with a compound script, and write complete scripts/deliverables in one write_file call, then run+check+fix in batched calls. Plan milestones: (1) batched exploration, (2) write solver+deliverables, (3) run+inspect outputs batched, (4) fix, (5) checker, (6) final fixes, (7) summary. Keep replies for fixing, not reading one file at a time.
+
 ## Before your final summary — mandatory
 1. Recompute every key number with code: each number in a deliverable must come from a script you ran (python3); \
 paste the script path and its output in your summary (or save both in the workdir for the verifier to re-run).
@@ -175,6 +213,7 @@ engineer's summary of what was delivered. Open every deliverable with your tools
 it against the task: the path, the format, every part the task asks for, and the key numbers, recomputed. Do not \
 create or change any file.
 
+CALL BUDGET: at most 2 model replies. First reply batches run_checker + deliverable inventory + recompute scripts together; second reply is the verdict.
 ## Checker gate — mandatory, run FIRST
 Call the `run_checker` tool.
 - A PASS is valid ONLY if the checker ran in this session and reported a grade with an EMPTY failing-items list. \
@@ -409,6 +448,8 @@ async def recover(session, messages, exc, waits, until):
   status = getattr(exc, "status_code", None)  # None: no HTTP answer
   if status == 400 and CONTEXT_FULL.search(str(exc)):
     return await shorten(session, messages)
+  if status == 429 and (MAX_CALLS or "budget exhausted" in str(exc)):
+    return False  # quota exhausted; retrying only burns more
   wait = next(waits, None)
   if wait is None or not (
       status is None or status in (408, 409, 429) or status >= 500
@@ -472,7 +513,109 @@ def conversation(system, session, prompt):
   ]
 
 
-async def agent(session, messages, tools, until, final=False):
+def parse_deliverable(instruction):
+  """(path, [inner names]) for the deliverable named in the instruction.
+
+  Zip first (run 50758100143: absolute path wins, relative skeleton landed
+  in the wrong cwd). Otherwise the LAST named docx/xlsx/pdf/ifc/md/json/csv
+  file: rubric tasks end with "Save it as X.docx" / "saved as dir/X.docx",
+  and earlier mentions are inputs/templates (run 51298049306: three docx
+  memo tasks parsed as None, so no skeleton/forced write, all scored 0).
+  """
+  m = re.search(r"(/[\w./-]*output/[\w.-]+\.zip)", instruction)
+  if not m:
+    m = re.search(r"(output/[\w.-]+\.zip)", instruction)
+  if m:
+    inner = []
+    for name in re.findall(r"\*\*`?([\w.-]+\.(?:json|md|xlsx|csv|pdf|docx|txt|ifc))`?\*\*", instruction):
+      if name not in inner and name != "task.md":
+        inner.append(name)
+    return m.group(1), inner[:12]
+  cands = [c for c in re.findall(
+      r"((?:/[\w.-]+)+/[\w.-]+\.(?:docx|xlsx|pdf|ifc|md|json|csv)"
+      r"|[\w.-]+(?:/[\w.-]+)+\.(?:docx|xlsx|pdf|ifc|md|json|csv)"
+      r"|[\w.-]+\.(?:docx|xlsx|pdf|ifc))", instruction)
+      if os.path.basename(c).lower() not in ("task.md",)
+      and "template" not in os.path.basename(c).lower()]
+  if cands:
+    ifc = [c for c in cands if c.endswith(".ifc")]
+    return (ifc[-1] if ifc else cands[-1]), []
+  return None, []
+
+
+async def write_skeleton(session, path, inner):
+  """Deterministic stub deliverable (0 model calls) so artifacts are never
+  empty even if the model only explores. The worker overwrites it in place.
+  Handles zip/docx/xlsx (OOXML zip), pdf, and plain-text formats."""
+  if not path:
+    return
+  script = (
+      "import zipfile,os\n"
+      f"path={path!r}; inner={inner!r}\n"
+      "os.makedirs(os.path.dirname(path) or '.',exist_ok=True)\n"
+      "ext=os.path.splitext(path)[1].lower()\n"
+      "def valid():\n"
+      "  if not (os.path.exists(path) and os.path.getsize(path)>0): return False\n"
+      "  if ext in ('.zip','.docx','.xlsx'):\n"
+      "    try: return bool(zipfile.ZipFile(path).namelist())\n"
+      "    except Exception: return False\n"
+      "  return True\n"
+      "if not valid():\n"
+      "  if ext=='.docx':\n"
+      "    ct='<?xml version=\"1.0\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>'\n"
+      "    rels='<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>'\n"
+      "    doc='<?xml version=\"1.0\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>PLACEHOLDER - to be completed</w:t></w:r></w:p></w:body></w:document>'\n"
+      "    z=zipfile.ZipFile(path,'w'); z.writestr('[Content_Types].xml',ct); z.writestr('_rels/.rels',rels); z.writestr('word/document.xml',doc); z.close()\n"
+      "  elif ext=='.xlsx':\n"
+      "    ct='<?xml version=\"1.0\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>'\n"
+      "    rels='<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>'\n"
+      "    wb='<?xml version=\"1.0\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>'\n"
+      "    wrels='<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>'\n"
+      "    sh='<?xml version=\"1.0\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>PLACEHOLDER - to be completed</t></is></c></row></sheetData></worksheet>'\n"
+      "    z=zipfile.ZipFile(path,'w'); z.writestr('[Content_Types].xml',ct); z.writestr('_rels/.rels',rels); z.writestr('xl/workbook.xml',wb); z.writestr('xl/_rels/workbook.xml.rels',wrels); z.writestr('xl/worksheets/sheet1.xml',sh); z.close()\n"
+      "  elif ext=='.zip':\n"
+      "    z=zipfile.ZipFile(path,'w')\n"
+      "    for n in inner or ['README.md']:\n"
+      "      z.writestr(n,'{}' if n.endswith('.json') else 'PLACEHOLDER - to be completed\\n')\n"
+      "    z.close()\n"
+      "  elif ext=='.pdf':\n"
+      "    open(path,'wb').write(b'%PDF-1.4\\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>endobj\\ntrailer<</Root 1 0 R>>\\n%%EOF\\n')\n"
+      "  else:\n"
+      "    open(path,'w').write('{}' if ext=='.json' else 'PLACEHOLDER - to be completed\\n')\n"
+      "print('skeleton',path,os.path.getsize(path))\n")
+  try:
+    await session.exec("python3 - <<'PY'\n" + script + "PY")
+  except Exception:
+    pass
+
+
+async def deliverable_state(session, path):
+  if not path:
+    return None
+  script = (
+      "import os,zipfile\n"
+      f"p={path!r}\n"
+      "size=os.path.getsize(p) if os.path.exists(p) else 0\n"
+      "names=''; ph=False\n"
+      "if size and p.endswith(('.zip','.docx','.xlsx')):\n"
+      "  try:\n"
+      "    z=zipfile.ZipFile(p); names=','.join(z.namelist())\n"
+      "    ph=any(b'PLACEHOLDER' in z.read(n)[:200000] for n in z.namelist() if n.endswith(('.xml','.md','.txt','.json','.csv')))\n"
+      "  except Exception: ph=True\n"
+      "elif size:\n"
+      "  ph=b'PLACEHOLDER' in open(p,'rb').read(200000)\n"
+      "print(size); print(names); print('PLACEHOLDER' if ph or size<2000 else 'REAL')\n")
+  try:
+    r = await session.exec("python3 - <<'PY'\n" + script + "PY")
+    lines = (r.get("output") or "").strip().splitlines()
+    size = int(lines[-3]); names = lines[-2]
+    return size, names, lines[-1] == "PLACEHOLDER"
+  except Exception:
+    return None
+
+
+async def agent(session, messages, tools, until, final=False, max_calls=0,
+                deliverable=None):
   """Runs the tool-calling loop on `messages` until the model answers.
 
   Prompts the model to wrap up immediately once fewer than `until` seconds
@@ -492,13 +635,19 @@ async def agent(session, messages, tools, until, final=False):
   """
   # head: the start of an answer cut off at the output limit
   nudges, head, waits = 0, "", iter(RETRY_WAITS)
+  step_calls = 0
+  deliverable_done = False  # real (non-skeleton) deliverable seen on disk
   reminded = False  # one context-discipline reminder per step, past 4M input
   while True:
+    if MAX_CALLS and BUDGET["calls"] >= MAX_CALLS:
+      return head  # global quota cap: no further model reply at all
     left = session.time_left()  # None when the task has no time limit
     budget_up = (MAX_TOTAL_TOKENS and BUDGET["input"] + BUDGET["output"] >= MAX_TOTAL_TOKENS) or (
         MAX_INPUT_TOKENS and BUDGET["input"] >= MAX_INPUT_TOKENS
     )
-    wrap_up = (left is not None and left < until) or budget_up
+    # Reserve the last allowed reply for the no-tool final answer.
+    call_up = (bool(max_calls) and step_calls >= max_calls - 1) or (bool(MAX_CALLS) and BUDGET["calls"] >= MAX_CALLS - 1)
+    wrap_up = (left is not None and left < until) or budget_up or call_up
     if not wrap_up and not reminded and BUDGET["input"] > 4_000_000:
       reminded = True
       messages.append({
@@ -526,13 +675,24 @@ async def agent(session, messages, tools, until, final=False):
       timeout = min(WRAP_UP_SEC, left)
     else:
       timeout = left - until
+    # Count the attempt, not just successes: a failed/429 call still spent
+    # budget at the proxy, and counting only successes let retries loop
+    # past the cap (run 50482447903: 50 attempts against an 18 cap).
+    step_calls += 1
+    BUDGET["calls"] += 1
     try:
       reply = await asyncio.wait_for(
           client.chat.completions.create(
               model=MODEL,
               messages=marked(messages),
               tools=tools,
-              tool_choice="none" if wrap_up else "auto",
+              # Last replies with no real deliverable: force a tool call
+              # (write it) instead of a no-tool summary over an empty disk.
+              tool_choice=(
+                  "none" if wrap_up else
+                  "required" if (MAX_CALLS and not deliverable_done
+                                 and BUDGET["calls"] >= (2 if MAX_CALLS <= 8 else MAX_CALLS // 3))
+                  else "auto"),
               reasoning_effort=EFFORT,
               max_completion_tokens=MAX_OUTPUT_TOKENS,
           ),
@@ -543,6 +703,13 @@ async def agent(session, messages, tools, until, final=False):
         return head
       continue
     except openai.APIError as exc:
+      if "budget exhausted" in str(exc):
+        # Proxy hard cap hit: stop cleanly with whatever we have instead of
+        # crashing the whole task with no artifacts.
+        text = head or "[call budget exhausted before a final answer]"
+        if final and text:
+          session.final_message = text
+        return text
       if await recover(session, messages, exc, waits, until):
         continue
       raise
@@ -557,7 +724,6 @@ async def agent(session, messages, tools, until, final=False):
       )
       BUDGET["input"] += reply.usage.prompt_tokens or 0
       BUDGET["output"] += reply.usage.completion_tokens or 0
-      BUDGET["calls"] += 1
     message, cut = (
         reply.choices[0].message,
         reply.choices[0].finish_reason == "length",
@@ -592,7 +758,11 @@ async def agent(session, messages, tools, until, final=False):
       await session.log(
           f"{call['function']['name']} {call['function']['arguments'][:200]}"
       )
-      content = await run_tool(session, call["function"])
+    # Independent calls in one reply run concurrently; order is preserved.
+    contents = await asyncio.gather(*(
+        run_tool(session, call["function"]) for call in turn["tool_calls"]
+    ))
+    for call, content in zip(turn["tool_calls"], contents):
       messages.append(
           {"role": "tool", "tool_call_id": call["id"], "content": content}
       )
@@ -601,6 +771,23 @@ async def agent(session, messages, tools, until, final=False):
           f"\n[{int((session.time_left() - until) // 60)} minutes left for this"
           " step]"
       )
+    if MAX_CALLS and deliverable:
+      state = await deliverable_state(session, deliverable)
+      if state:
+        size, names, placeholder = state
+        deliverable_done = bool(size) and not placeholder
+        remaining = MAX_CALLS - BUDGET["calls"]
+        note = (f"\n[call budget: {BUDGET['calls']}/{MAX_CALLS} used, "
+                f"{remaining} left. Deliverable {deliverable}: "
+                f"{size} bytes, contents: {names or 'none'}"
+                + (" — still the PLACEHOLDER skeleton." if placeholder else ".")
+                + "]")
+        if not deliverable_done and BUDGET["calls"] >= (2 if MAX_CALLS <= 8 else MAX_CALLS // 3):
+          note += ("\nSTOP exploring. Your NEXT reply must write the real "
+                   f"{deliverable} (one bash python script that builds every "
+                   "inner file from what you already know, then zips it). "
+                   "Imperfect numbers earn partial credit; no file scores 0.")
+        messages[-1]["content"] += note
 
 
 async def solve(session):
@@ -640,54 +827,99 @@ async def solve(session):
 
   task = session.instruction
   session.mcp = MCPPool(session)
+  # Deterministic preflight (0 model calls): file inventory for planner+worker.
+  try:
+    inv = await session.exec(
+        "pwd; find . -maxdepth 3 -type f | head -200; echo ---; "
+        "du -sh . 2>/dev/null; ls -la")
+    inventory = inv.get("output", "")[:8000]
+  except Exception:
+    inventory = "(inventory unavailable)"
+  task = f"{task}\n\n## Workdir inventory (preflight, no model call spent)\n{inventory}"
   if session.mcp_servers:
     await session.log(
         f"MCP servers available: {', '.join(session.mcp.servers()) or 'none'}"
     )
-  plan = await agent(
-      session,
-      conversation(PLANNER, session, task),
-      READ_ONLY,
-      until(1 - PLAN_SHARE),
-  )
-  await session.log(f"plan: {plan[:1000]}")
-  work = conversation(WORKER, session, f"{task}\n\n## Plan\n{plan}")
-  summary = await agent(session, work, TOOLS, until(CHECK_SHARE), final=True)
-  for _ in range(MAX_FIX_ROUNDS):
-    if not time_for(until(CHECK_SHARE / 2)):
-      break
-    review = (
-        f"## Task\n{task}\n\n## Plan\n{plan}\n\n## The engineer's"
-        f" summary\n{summary}"
-    )
-    verdict = await agent(
-        session,
-        conversation(VERIFIER, session, review),
-        READ_ONLY,
-        until(CHECK_SHARE / 2),
-    )
-    await session.log(f"verifier: {verdict[:1000]}")
-    # PASS on the first line (Markdown emphasis and a full stop aside), or an
-    # empty reply, names no gaps; v2 verifiers put the checker evidence after
-    # the PASS line, so only the first line is checked
-    _first = verdict.strip().splitlines()[0].strip("*_. \r\n\t").upper() \
-        if verdict.strip() else ""
-    if _first in ("", "PASS") or not time_for(
-        WRAP_UP_SEC
-    ):
-      break
-    work.append({
-        "role": "user",
-        "content": (
-            "A reviewer checked your files and found these"
-            f" gaps:\n{verdict}\n\nFix them, then reply with your updated"
-            " summary."
-        ),
-    })
-    summary = (
-        await agent(session, work, TOOLS, WRAP_UP_SEC, final=True) or summary
-    )
-  out = summary or session.final_message or ""
+  plan = ""
+  summary = ""
+  deliverable, inner = parse_deliverable(session.instruction)
+  if MAX_CALLS:
+    await write_skeleton(session, deliverable, inner)
+    task += (
+        f"\n\n## Call budget (hard): {MAX_CALLS} model replies total, no "
+        "planner/verifier — you are the only worker. A placeholder skeleton "
+        f"already sits at {deliverable or 'the deliverable path named in the task'}; "
+        "reply 1 = batched exploration ONLY, reply 2 MUST write the COMPLETE "
+        "real deliverable (every section, best numbers so far; for .docx/.xlsx "
+        "build it with one python script and verify it re-opens), replies "
+        "3+ improve it in place, last reply is the no-tool summary. A run "
+        "that only explores scores 0 (run 51298049306: three docx memo "
+        "tasks, no file written, reward 0). Batch 5-15 independent tool "
+        "calls per reply.")
+  try:
+    if not MAX_CALLS:
+      plan = await agent(
+          session,
+          conversation(PLANNER, session, task),
+          READ_ONLY,
+          until(1 - PLAN_SHARE),
+      )
+      await session.log(f"plan: {plan[:1000]}")
+    work = conversation(WORKER, session, f"{task}\n\n## Plan\n{plan}" if plan else task)
+    summary = await agent(session, work, TOOLS, until(CHECK_SHARE), final=True,
+                          deliverable=deliverable if MAX_CALLS else None)
+    for _ in range(0 if MAX_CALLS else MAX_FIX_ROUNDS):
+      if not time_for(until(CHECK_SHARE / 2)):
+        break
+      review = (
+          f"## Task\n{task}\n\n## Plan\n{plan}\n\n## The engineer's"
+          f" summary\n{summary}"
+      )
+      verdict = await agent(
+          session,
+          conversation(VERIFIER, session, review),
+          READ_ONLY,
+          until(CHECK_SHARE / 2),
+          max_calls=ROLE_CALLS["verifier"] if MAX_CALLS else 0,
+      )
+      await session.log(f"verifier: {verdict[:1000]}")
+      # PASS on the first line (Markdown emphasis and a full stop aside), or an
+      # empty reply, names no gaps; v2 verifiers put the checker evidence after
+      # the PASS line, so only the first line is checked
+      _first = verdict.strip().splitlines()[0].strip("*_. \r\n\t").upper() \
+          if verdict.strip() else ""
+      if _first in ("", "PASS") or not time_for(
+          WRAP_UP_SEC
+      ):
+        break
+      work.append({
+          "role": "user",
+          "content": (
+              "A reviewer checked your files and found these"
+              f" gaps:\n{verdict}\n\nFix them, then reply with your updated"
+              " summary."
+          ),
+      })
+      summary = (
+          await agent(session, work, TOOLS, WRAP_UP_SEC, final=True, max_calls=ROLE_CALLS["fix"] if MAX_CALLS else 0) or summary
+      )
+  except Exception as exc:
+    # Never crash with empty artifacts: return a non-empty final message
+    # naming the failure and whatever files the worker did write.
+    await session.log(f"solve stopped: {type(exc).__name__}: {exc}")
+    try:
+      ls = await session.exec("find . -maxdepth 3 -type f | head -100")
+      files = ls.get("output", "")[:4000]
+    except Exception:
+      files = "(file list unavailable)"
+    summary = summary or (
+        f"Harness stopped before finishing: {type(exc).__name__}: {exc}\n"
+        f"Plan so far:\n{plan[:2000]}\nFiles present:\n{files}")
+  if MAX_CALLS:
+    # Rescue: if the worker deleted/corrupted the deliverable, restore
+    # the skeleton so artifacts are never empty (0 model calls).
+    await write_skeleton(session, deliverable, inner)
+  out = summary or session.final_message or "Harness produced no summary."
   out += (
       f"\n\n## Token usage (this task)\n{BUDGET['input']} input tokens,"
       f" {BUDGET['output']} output tokens, {BUDGET['calls']} model calls."

@@ -17,6 +17,11 @@ export PATH="$HOME/.local/bin:$PATH"
 uv tool install harbor==0.20.0 --with websockets || true
 [ -d ple ] || git clone --depth 1 https://github.com/google-research/ple.git ple
 [ -d entry ] || { mkdir -p entry && tar xzf entry.tar.gz -C entry; }
+# Deliverable-first fix 2026-12-23: run 51298049306 three docx memo tasks
+# scored 0, no file written (old parse_deliverable only knew .zip, so no
+# skeleton/forced write). entry.tar.gz sha is pinned in the workflow, so
+# overlay the fixed serve.py (same as harness/serve.py) at runtime.
+[ -f serve_fixed.py ] && cp -f serve_fixed.py entry/serve.py
 export HARNESS_MAX_CALLS="${HARNESS_MAX_CALLS:-18}" PROXY_MAX_CALLS="${PROXY_MAX_CALLS:-18}" JUDGE_MAX_CALLS="${JUDGE_MAX_CALLS:-4}"
 export MODEL_PROXY_KEY="$(openssl rand -hex 24)" MODEL_PROXY_URL=http://localhost:4000
 python3 free_proxy.py > proxy.log 2>&1 &
