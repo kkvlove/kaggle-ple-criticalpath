@@ -590,28 +590,94 @@ async def write_skeleton(session, path, inner):
 
 
 async def deliverable_state(session, path):
+  """(size, inner names, is_placeholder, text_words) or None.
+
+  text_words counts words in the deliverable's text parts (docx/xlsx XML
+  with tags stripped, zip inner text files, or the raw file), so a
+  skeleton-sized or near-empty file cannot pass as real content
+  (run 51372895629: two 1198-byte skeleton docx counted as delivered).
+  """
   if not path:
     return None
   script = (
-      "import os,zipfile\n"
+      "import os,zipfile,re\n"
       f"p={path!r}\n"
       "size=os.path.getsize(p) if os.path.exists(p) else 0\n"
-      "names=''; ph=False\n"
+      "names=''; ph=False; words=0\n"
+      "def count(raw):\n"
+      "  global ph, words\n"
+      "  if b'PLACEHOLDER' in raw: ph=True\n"
+      "  words+=len(re.sub(rb'<[^>]+>',b' ',raw).decode('utf-8','ignore').split())\n"
       "if size and p.endswith(('.zip','.docx','.xlsx')):\n"
       "  try:\n"
       "    z=zipfile.ZipFile(p); names=','.join(z.namelist())\n"
-      "    ph=any(b'PLACEHOLDER' in z.read(n)[:200000] for n in z.namelist() if n.endswith(('.xml','.md','.txt','.json','.csv')))\n"
+      "    for n in z.namelist():\n"
+      "      if n.endswith(('.xml','.md','.txt','.json','.csv','.ifc')):\n"
+      "        count(z.read(n)[:2000000])\n"
       "  except Exception: ph=True\n"
       "elif size:\n"
-      "  ph=b'PLACEHOLDER' in open(p,'rb').read(200000)\n"
-      "print(size); print(names); print('PLACEHOLDER' if ph or size<2000 else 'REAL')\n")
+      "  count(open(p,'rb').read(2000000))\n"
+      "print(size); print(names); print(words); print('PLACEHOLDER' if ph else 'REAL')\n")
   try:
     r = await session.exec("python3 - <<'PY'\n" + script + "PY")
     lines = (r.get("output") or "").strip().splitlines()
-    size = int(lines[-3]); names = lines[-2]
-    return size, names, lines[-1] == "PLACEHOLDER"
+    return int(lines[-4]), lines[-3], lines[-1] == "PLACEHOLDER", int(lines[-2])
   except Exception:
     return None
+
+
+def deliverable_quality(path, size, words, placeholder):
+  """True only for a substantive deliverable, never the skeleton.
+
+  Thresholds are deliberately above anything a stub can reach (skeleton
+  docx/xlsx is ~1.2KB / 4 words): docx >8KB and >=500 words, xlsx >8KB
+  and >=300 cell tokens, zip >20KB or (>8KB and >=600 words), pdf
+  >=15KB (text not extracted), ifc >=20KB and >=1000 tokens, text
+  formats >=4KB and >=500 words. Missing a threshold never fails the
+  task outright: it only keeps the harness forcing write/improve
+  replies until the call budget is spent (see agent()).
+  """
+  if placeholder or not size or not path:
+    return False
+  ext = os.path.splitext(path)[1].lower()
+  if ext == ".docx":
+    return size > 8000 and words >= 500
+  if ext == ".xlsx":
+    return size > 8000 and words >= 300
+  if ext == ".zip":
+    return size > 20000 or (size > 8000 and words >= 600)
+  if ext == ".pdf":
+    return size >= 15000
+  if ext == ".ifc":
+    return size >= 20000 and words >= 1000
+  if ext in (".md", ".txt", ".csv", ".json"):
+    return size >= 4000 and words >= 500
+  return size >= 8000
+
+
+def is_write_reply(turn, deliverable):
+  """Heuristic: did this reply's tool calls write/edit a deliverable?
+
+  Counts a write_file-style tool, or a bash call that names the
+  deliverable (or, when its path is unknown, a deliverable-like file)
+  together with a write marker. Mere reads (ls/cat/grep of the path)
+  do not count. agent() also counts a reply when the deliverable
+  measurably grows, so this only needs to catch same-size rewrites.
+  """
+  markers = (">", "open(", "write", "zipfile", "document(", "workbook",
+             "save(", "tee ", "cp ", "mv ", "to_excel", "to_csv")
+  base = os.path.basename(deliverable).lower() if deliverable else ""
+  for call in turn.get("tool_calls") or []:
+    fn = call.get("function") or {}
+    name = (fn.get("name") or "").lower()
+    args = (fn.get("arguments") or "").lower()
+    if "write" in name or "edit" in name or "create" in name:
+      return True
+    named = base in args if base else any(
+        e in args for e in (".docx", ".xlsx", ".pdf", ".ifc", "output/"))
+    if named and any(m in args for m in markers):
+      return True
+  return False
 
 
 async def agent(session, messages, tools, until, final=False, max_calls=0,
@@ -636,7 +702,18 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
   # head: the start of an answer cut off at the output limit
   nudges, head, waits = 0, "", iter(RETRY_WAITS)
   step_calls = 0
-  deliverable_done = False  # real (non-skeleton) deliverable seen on disk
+  # Early-final gate (run 51372895629: 7 of 18 calls used, two skeleton
+  # docx, one task final-answered on reply 1). A no-tool final is only
+  # accepted once the deliverable is substantive (deliverable_quality)
+  # AND at least min_write replies wrote/improved it; before that the
+  # harness injects a continue and keeps tool_choice=required, spending
+  # the otherwise-wasted calls on calculations, tables and conclusions.
+  deliverable_done = False
+  quality_ok = False
+  write_replies = 0
+  min_write = max(0, min(4, MAX_CALLS - 2)) if MAX_CALLS else 0
+  last_size = last_words = 0
+  force_continue = False  # an early final was rejected: next call writes
   reminded = False  # one context-discipline reminder per step, past 4M input
   while True:
     if MAX_CALLS and BUDGET["calls"] >= MAX_CALLS:
@@ -647,7 +724,10 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
     )
     # Reserve the last allowed reply for the no-tool final answer.
     call_up = (bool(max_calls) and step_calls >= max_calls - 1) or (bool(MAX_CALLS) and BUDGET["calls"] >= MAX_CALLS - 1)
-    wrap_up = (left is not None and left < until) or budget_up or call_up
+    hard_wrap = (left is not None and left < until) or budget_up
+    # After a rejected early final, even the last call must write rather
+    # than summarise: the deliverable is scored, the summary is not.
+    wrap_up = hard_wrap or (call_up and not force_continue)
     if not wrap_up and not reminded and BUDGET["input"] > 4_000_000:
       reminded = True
       messages.append({
@@ -691,7 +771,7 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
               tool_choice=(
                   "none" if wrap_up else
                   "required" if (MAX_CALLS and not deliverable_done
-                                 and BUDGET["calls"] >= (2 if MAX_CALLS <= 8 else MAX_CALLS // 3))
+                                 and BUDGET["calls"] >= (1 if MAX_CALLS <= 8 else MAX_CALLS // 3))
                   else "auto"),
               reasoning_effort=EFFORT,
               max_completion_tokens=MAX_OUTPUT_TOKENS,
@@ -741,6 +821,36 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
         # from this answer
         messages.append(turn)
       if wrap_up or (message.content and not cut) or nudges == MAX_NUDGES:
+        if (MAX_CALLS and not hard_wrap and not deliverable_done
+            and BUDGET["calls"] < MAX_CALLS):
+          # Model tried to finish early (or ignored tool_choice=
+          # required): do not end the session over a skeleton/thin
+          # deliverable while calls remain. Force another write reply.
+          force_continue = True
+          nudges, head = 0, ""
+          messages.append({
+              "role": "user",
+              "content": (
+                  "NOT DONE - do not summarise yet. The deliverable "
+                  f"({deliverable or 'the file named in the task'}) is "
+                  f"{last_size} bytes / ~{last_words} words of text and "
+                  f"only {write_replies} of the required {min_write} "
+                  "write/improve replies have happened; "
+                  f"{MAX_CALLS - BUDGET['calls']} model call(s) remain "
+                  "and unused calls score nothing. Your NEXT reply MUST "
+                  "call tools (no final text): write or expand the "
+                  "deliverable now - full calculations with numbers "
+                  "from the task files, tables, assumptions, checks "
+                  "against every rubric/instruction item, and clear "
+                  "conclusions/recommendations. For .docx/.xlsx build "
+                  "it with one python script (substantive memo/workbook, "
+                  "well over 8KB and 500 words for a docx), then re-open "
+                  "it in the same reply to verify size and content. "
+                  "Back up a good existing file (cp to .bak) before "
+                  "overwriting it. If the deliverable path was not "
+                  "parsed, create exactly the file the task names."),
+          })
+          continue
         return text
       nudges, head = nudges + 1, text
       messages.append({
@@ -753,6 +863,7 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
       })
       continue
     nudges, head = 0, ""
+    force_continue = False
     messages.append(turn)
     for call in turn["tool_calls"]:
       await session.log(
@@ -771,23 +882,47 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
           f"\n[{int((session.time_left() - until) // 60)} minutes left for this"
           " step]"
       )
-    if MAX_CALLS and deliverable:
-      state = await deliverable_state(session, deliverable)
+    if MAX_CALLS:
+      wrote = is_write_reply(turn, deliverable)
+      state = await deliverable_state(session, deliverable) if deliverable else None
       if state:
-        size, names, placeholder = state
-        deliverable_done = bool(size) and not placeholder
-        remaining = MAX_CALLS - BUDGET["calls"]
-        note = (f"\n[call budget: {BUDGET['calls']}/{MAX_CALLS} used, "
-                f"{remaining} left. Deliverable {deliverable}: "
-                f"{size} bytes, contents: {names or 'none'}"
-                + (" — still the PLACEHOLDER skeleton." if placeholder else ".")
-                + "]")
-        if not deliverable_done and BUDGET["calls"] >= (2 if MAX_CALLS <= 8 else MAX_CALLS // 3):
-          note += ("\nSTOP exploring. Your NEXT reply must write the real "
-                   f"{deliverable} (one bash python script that builds every "
-                   "inner file from what you already know, then zips it). "
-                   "Imperfect numbers earn partial credit; no file scores 0.")
-        messages[-1]["content"] += note
+        size, names, placeholder, words = state
+        if (size > last_size or words > last_words) and not placeholder:
+          wrote = True  # deliverable measurably grew this reply
+        last_size, last_words = size, words
+        quality_ok = deliverable_quality(deliverable, size, words, placeholder)
+      if wrote:
+        write_replies += 1
+      # Unknown deliverable path: quality cannot be checked, so the
+      # write-reply floor alone gates the final (still no 1-call exit).
+      deliverable_done = write_replies >= min_write and (quality_ok or not deliverable)
+      remaining = MAX_CALLS - BUDGET["calls"]
+      note = (f"\n[call budget: {BUDGET['calls']}/{MAX_CALLS} used, "
+              f"{remaining} left. Write/improve replies: "
+              f"{write_replies}/{min_write} required before a final "
+              "summary is accepted.")
+      if state:
+        note += (f" Deliverable {deliverable}: {last_size} bytes, "
+                 f"~{last_words} words, contents: {names or 'none'}"
+                 + (" - still the PLACEHOLDER skeleton." if placeholder
+                    else " - substantive." if quality_ok
+                    else " - too thin to count as done."))
+      note += "]"
+      if not deliverable_done and remaining > 0:
+        if deliverable and not quality_ok:
+          note += ("\nSTOP exploring. Your NEXT reply must write/expand "
+                   f"the real {deliverable} (one bash python script: "
+                   "calculations, tables, conclusions; docx/xlsx well "
+                   "over 8KB). Imperfect numbers earn partial credit; "
+                   "a skeleton scores 0.")
+        elif write_replies < min_write:
+          note += ("\nDeliverable exists but is not finished: your NEXT "
+                   "reply must improve/verify it with tools - recompute "
+                   "key numbers, add missing tables/sections, check "
+                   "every instruction item, re-open and verify. Back "
+                   "up (cp .bak) before overwriting. Do not summarise "
+                   "yet; unused calls score nothing.")
+      messages[-1]["content"] += note
 
 
 async def solve(session):
@@ -854,8 +989,13 @@ async def solve(session):
         "build it with one python script and verify it re-opens), replies "
         "3+ improve it in place, last reply is the no-tool summary. A run "
         "that only explores scores 0 (run 51298049306: three docx memo "
-        "tasks, no file written, reward 0). Batch 5-15 independent tool "
-        "calls per reply.")
+        "tasks, no file written, reward 0). The harness REJECTS an early "
+        "final summary: it is accepted only after at least 4 write/"
+        "improve replies and a substantive deliverable (docx/xlsx well "
+        "over 8KB, docx at least ~500 words of real calculations, "
+        "tables and conclusions - the ~1.2KB skeleton never counts). "
+        "Spend every call: explore once, then write, expand, verify. "
+        "Batch 5-15 independent tool calls per reply.")
   try:
     if not MAX_CALLS:
       plan = await agent(
