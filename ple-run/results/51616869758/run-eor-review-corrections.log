@@ -1,0 +1,87 @@
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   27G  118G  19% /
+`harbor==0.20.0` is already installed
+ok: ple-harness-v2, google-cloud/gemini-3.8-flash (Gemini 3.8 Flash); egress none
+downloading 1 dev task(s) from huggingface.co/datasets/google/physical-engineerings-last-exam (commit a10b6d1b5653) into /home/runner/.cache/plebench/tasks/a10b6d1b56534e2b029615b9df903e13d0a20ad7 ...
+Fetching 117 files:   0%|          | 0/117 [00:00<?, ?it/s]Fetching 117 files:   1%|          | 1/117 [00:00<00:13,  8.83it/s]Fetching 117 files:   6%|▌         | 7/117 [00:00<00:02, 36.77it/s]Fetching 117 files:  13%|█▎        | 15/117 [00:00<00:01, 53.70it/s]Fetching 117 files:  20%|█▉        | 23/117 [00:00<00:01, 62.06it/s]Fetching 117 files:  26%|██▌       | 30/117 [00:00<00:01, 64.37it/s]Fetching 117 files:  32%|███▏      | 38/117 [00:00<00:01, 68.24it/s]Fetching 117 files:  39%|███▉      | 46/117 [00:00<00:00, 71.19it/s]Fetching 117 files:  46%|████▌     | 54/117 [00:00<00:00, 72.47it/s]Fetching 117 files:  53%|█████▎    | 62/117 [00:00<00:00, 72.89it/s]Fetching 117 files:  60%|█████▉    | 70/117 [00:01<00:00, 73.92it/s]Fetching 117 files:  67%|██████▋   | 78/117 [00:01<00:00, 74.31it/s]Fetching 117 files:  74%|███████▎  | 86/117 [00:01<00:01, 30.51it/s]Fetching 117 files:  79%|███████▊  | 92/117 [00:01<00:00, 33.23it/s]Fetching 117 files:  84%|████████▍ | 98/117 [00:02<00:00, 37.20it/s]Fetching 117 files:  90%|████████▉ | 105/117 [00:02<00:00, 42.87it/s]Fetching 117 files:  96%|█████████▌| 112/117 [00:02<00:00, 48.27it/s]Fetching 117 files: 100%|██████████| 117/117 [00:02<00:00, 50.91it/s]
+rubric and checks-judge tasks are judged by claude-opus-5-5 at http://localhost:4000/v1 (JUDGE_* to change)
+building ple-harness-v2 ...
+attempt 1: 1 task(s), 1 at a time; Harbor writes /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20261224-154611/attempt1/harbor.log (tail -f it to follow)
+
+task                    score  status
+eor-review-corrections  0.000  ok (753 s)
+
+ple-harness-v2 (google-cloud/gemini-3.8-flash): 0.000 over 1 task(s)
+results: /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20261224-154611/results.json
+
+artifacts: 1 task(s) in /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20261224-154611/artifacts
+  /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry/artifacts: replaced eor-review-corrections
+artifacts/: 8 of 29 dev tasks usable, 21 missing
+  warning  21 of 29 dev tasks have no folder and count 0: data-hall-mep-routing, fire-test-validation-memo, data-hall-mep-routing-offset, data-center-site-model, solar-supplemental-review and 16 more
+  warning  manifest.json records no harness (a run with --url, or of an entry outside a git repository): nothing ties these artifacts to the harness you submit
+  missing  data-hall-mep-routing
+  missing  fire-test-validation-memo
+  missing  data-hall-mep-routing-offset
+  ok       eor-review-corrections  (1 file(s), 0.2 MiB)
+  ok       foundation-strategy  (1 file(s), 0.2 MiB)
+  ok       landscape-sheet-revision  (0 file(s), 0.0 MiB)
+  missing  data-center-site-model
+  ok       engineers-estimate-check  (1 file(s), 0.0 MiB)
+  ok       footing-settlement-verification  (0 file(s), 0.1 MiB)
+  missing  solar-supplemental-review
+  missing  solar-witness-test-package
+  missing  frame-extension-method
+  missing  fire-solve-convergence
+  missing  les-mesh-resolution
+  missing  mv-conveyance-study
+  missing  data-hall-device-takeoff
+  missing  division-26-specifications
+  missing  heat-rejection-life-cycle-cost
+  missing  cooling-water-flush-plan
+  missing  wind-diaphragm-shear
+  missing  seismic-diaphragm-shear
+  missing  roof-deck-design
+  ok       fill-compaction-acceptance  (1 file(s), 0.0 MiB)
+  ok       shoring-design-verification  (0 file(s), 0.0 MiB)
+  ok       emergency-spillway-check  (1 file(s), 0.0 MiB)
+  missing  pre-application-capacity-response
+  missing  permission-to-operate-memo
+  missing  backfeed-energization-reply
+  missing  lv-cable-sizing
+commit them with the harness: git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry add -A && git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry commit -m 'dev artifacts'
+artifacts/: 8 of 29 dev tasks usable, 21 missing
+  warning  21 of 29 dev tasks have no folder and count 0: data-hall-mep-routing, fire-test-validation-memo, data-hall-mep-routing-offset, data-center-site-model, solar-supplemental-review and 16 more
+  warning  manifest.json records no harness (a run with --url, or of an entry outside a git repository): nothing ties these artifacts to the harness you submit
+  missing  data-hall-mep-routing
+  missing  fire-test-validation-memo
+  missing  data-hall-mep-routing-offset
+  ok       eor-review-corrections  (1 file(s), 0.2 MiB)
+  ok       foundation-strategy  (1 file(s), 0.2 MiB)
+  ok       landscape-sheet-revision  (0 file(s), 0.0 MiB)
+  missing  data-center-site-model
+  ok       engineers-estimate-check  (1 file(s), 0.0 MiB)
+  ok       footing-settlement-verification  (0 file(s), 0.1 MiB)
+  missing  solar-supplemental-review
+  missing  solar-witness-test-package
+  missing  frame-extension-method
+  missing  fire-solve-convergence
+  missing  les-mesh-resolution
+  missing  mv-conveyance-study
+  missing  data-hall-device-takeoff
+  missing  division-26-specifications
+  missing  heat-rejection-life-cycle-cost
+  missing  cooling-water-flush-plan
+  missing  wind-diaphragm-shear
+  missing  seismic-diaphragm-shear
+  missing  roof-deck-design
+  ok       fill-compaction-acceptance  (1 file(s), 0.0 MiB)
+  ok       shoring-design-verification  (0 file(s), 0.0 MiB)
+  ok       emergency-spillway-check  (1 file(s), 0.0 MiB)
+  missing  pre-application-capacity-response
+  missing  permission-to-operate-memo
+  missing  backfeed-energization-reply
+  missing  lv-cable-sizing
+kit check skipped during quota run
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   27G  118G  19% /
+DONE tar: tar czf ../artifacts.tar.gz -C ../entry artifacts

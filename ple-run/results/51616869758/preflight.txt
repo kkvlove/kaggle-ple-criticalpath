@@ -1,0 +1,12 @@
+mode=run
+secret_present=true hf_present=true
+calls_per_task=6 max_tasks=3
+4
+               total        used        free      shared  buff/cache   available
+Mem:            15Gi       1.3Gi        13Gi        40Mi       1.6Gi        14Gi
+Swap:          3.0Gi          0B       3.0Gi
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   59G   86G  41% /
+artifacts_seed=artifacts-merged.tar.gz.b64
+merged_tasks=7 ['emergency-spillway-check', 'engineers-estimate-check', 'fill-compaction-acceptance', 'footing-settlement-verification', 'foundation-strategy', 'landscape-sheet-revision', 'shoring-design-verification']
+hard_tops_verified=true

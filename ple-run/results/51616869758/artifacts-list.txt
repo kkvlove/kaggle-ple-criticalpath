@@ -1,0 +1,13 @@
+entry/artifacts/.gitattributes
+entry/artifacts/.gitignore
+entry/artifacts/emergency-spillway-check
+entry/artifacts/engineers-estimate-check
+entry/artifacts/eor-review-corrections
+entry/artifacts/fill-compaction-acceptance
+entry/artifacts/footing-settlement-verification
+entry/artifacts/foundation-strategy
+entry/artifacts/frame-extension-method
+entry/artifacts/landscape-sheet-revision
+entry/artifacts/manifest.json
+entry/artifacts/roof-deck-design
+entry/artifacts/shoring-design-verification

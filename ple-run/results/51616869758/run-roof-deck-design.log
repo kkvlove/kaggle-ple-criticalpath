@@ -1,0 +1,86 @@
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   27G  118G  19% /
+`harbor==0.20.0` is already installed
+ok: ple-harness-v2, google-cloud/gemini-3.8-flash (Gemini 3.8 Flash); egress none
+downloading 1 dev task(s) from huggingface.co/datasets/google/physical-engineerings-last-exam (commit a10b6d1b5653) into /home/runner/.cache/plebench/tasks/a10b6d1b56534e2b029615b9df903e13d0a20ad7 ...
+Fetching 58 files:   0%|          | 0/58 [00:00<?, ?it/s]Fetching 58 files:   2%|▏         | 1/58 [00:00<00:06,  9.01it/s]Fetching 58 files:  16%|█▌        | 9/58 [00:00<00:01, 39.86it/s]Fetching 58 files:  26%|██▌       | 15/58 [00:00<00:00, 46.23it/s]Fetching 58 files:  36%|███▌      | 21/58 [00:00<00:00, 50.07it/s]Fetching 58 files:  47%|████▋     | 27/58 [00:00<00:00, 53.14it/s]Fetching 58 files:  57%|█████▋    | 33/58 [00:00<00:00, 53.80it/s]Fetching 58 files:  69%|██████▉   | 40/58 [00:00<00:00, 57.50it/s]Fetching 58 files:  81%|████████  | 47/58 [00:00<00:00, 59.79it/s]Fetching 58 files:  95%|█████████▍| 55/58 [00:01<00:00, 61.23it/s]Fetching 58 files: 100%|██████████| 58/58 [00:01<00:00, 55.84it/s]
+building ple-harness-v2 ...
+attempt 1: 1 task(s), 1 at a time; Harbor writes /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20261224-162346/attempt1/harbor.log (tail -f it to follow)
+
+task              score  status
+roof-deck-design  0.000  ok (208 s)
+
+ple-harness-v2 (google-cloud/gemini-3.8-flash): 0.000 over 1 task(s)
+results: /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20261224-162346/results.json
+
+artifacts: 1 task(s) in /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20261224-162346/artifacts
+  /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry/artifacts: replaced roof-deck-design
+artifacts/: 10 of 29 dev tasks usable, 19 missing
+  warning  19 of 29 dev tasks have no folder and count 0: data-hall-mep-routing, fire-test-validation-memo, data-hall-mep-routing-offset, data-center-site-model, solar-supplemental-review and 14 more
+  warning  manifest.json records no harness (a run with --url, or of an entry outside a git repository): nothing ties these artifacts to the harness you submit
+  missing  data-hall-mep-routing
+  missing  fire-test-validation-memo
+  missing  data-hall-mep-routing-offset
+  ok       eor-review-corrections  (1 file(s), 0.2 MiB)
+  ok       foundation-strategy  (1 file(s), 0.2 MiB)
+  ok       landscape-sheet-revision  (0 file(s), 0.0 MiB)
+  missing  data-center-site-model
+  ok       engineers-estimate-check  (1 file(s), 0.0 MiB)
+  ok       footing-settlement-verification  (0 file(s), 0.1 MiB)
+  missing  solar-supplemental-review
+  missing  solar-witness-test-package
+  ok       frame-extension-method  (1 file(s), 0.1 MiB)
+  missing  fire-solve-convergence
+  missing  les-mesh-resolution
+  missing  mv-conveyance-study
+  missing  data-hall-device-takeoff
+  missing  division-26-specifications
+  missing  heat-rejection-life-cycle-cost
+  missing  cooling-water-flush-plan
+  missing  wind-diaphragm-shear
+  missing  seismic-diaphragm-shear
+  ok       roof-deck-design  (1 file(s), 0.0 MiB)
+  ok       fill-compaction-acceptance  (1 file(s), 0.0 MiB)
+  ok       shoring-design-verification  (0 file(s), 0.0 MiB)
+  ok       emergency-spillway-check  (1 file(s), 0.0 MiB)
+  missing  pre-application-capacity-response
+  missing  permission-to-operate-memo
+  missing  backfeed-energization-reply
+  missing  lv-cable-sizing
+commit them with the harness: git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry add -A && git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry commit -m 'dev artifacts'
+artifacts/: 10 of 29 dev tasks usable, 19 missing
+  warning  19 of 29 dev tasks have no folder and count 0: data-hall-mep-routing, fire-test-validation-memo, data-hall-mep-routing-offset, data-center-site-model, solar-supplemental-review and 14 more
+  warning  manifest.json records no harness (a run with --url, or of an entry outside a git repository): nothing ties these artifacts to the harness you submit
+  missing  data-hall-mep-routing
+  missing  fire-test-validation-memo
+  missing  data-hall-mep-routing-offset
+  ok       eor-review-corrections  (1 file(s), 0.2 MiB)
+  ok       foundation-strategy  (1 file(s), 0.2 MiB)
+  ok       landscape-sheet-revision  (0 file(s), 0.0 MiB)
+  missing  data-center-site-model
+  ok       engineers-estimate-check  (1 file(s), 0.0 MiB)
+  ok       footing-settlement-verification  (0 file(s), 0.1 MiB)
+  missing  solar-supplemental-review
+  missing  solar-witness-test-package
+  ok       frame-extension-method  (1 file(s), 0.1 MiB)
+  missing  fire-solve-convergence
+  missing  les-mesh-resolution
+  missing  mv-conveyance-study
+  missing  data-hall-device-takeoff
+  missing  division-26-specifications
+  missing  heat-rejection-life-cycle-cost
+  missing  cooling-water-flush-plan
+  missing  wind-diaphragm-shear
+  missing  seismic-diaphragm-shear
+  ok       roof-deck-design  (1 file(s), 0.0 MiB)
+  ok       fill-compaction-acceptance  (1 file(s), 0.0 MiB)
+  ok       shoring-design-verification  (0 file(s), 0.0 MiB)
+  ok       emergency-spillway-check  (1 file(s), 0.0 MiB)
+  missing  pre-application-capacity-response
+  missing  permission-to-operate-memo
+  missing  backfeed-energization-reply
+  missing  lv-cable-sizing
+kit check skipped during quota run
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   27G  118G  19% /
+DONE tar: tar czf ../artifacts.tar.gz -C ../entry artifacts

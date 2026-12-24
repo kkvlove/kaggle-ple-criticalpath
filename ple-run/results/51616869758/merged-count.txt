@@ -1,0 +1,11 @@
+emergency-spillway-check None 0.027027
+engineers-estimate-check None 0.0
+eor-review-corrections None 0.0
+fill-compaction-acceptance None 0.0
+footing-settlement-verification None 0.0
+foundation-strategy None 0.259375
+frame-extension-method None 0.0
+landscape-sheet-revision None 0.0
+roof-deck-design None 0.0
+shoring-design-verification None 0.0
+merged_total=10/29
