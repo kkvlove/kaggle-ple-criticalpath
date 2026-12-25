@@ -307,11 +307,12 @@ def clip(text):
   Returns:
     The original string if within `RESULT_CHARS`, or a middle-truncated string.
   """
-  if len(text) <= RESULT_CHARS:
+  limit = 8000 if MAX_CALLS else RESULT_CHARS
+  if len(text) <= limit:
     return text
-  half = RESULT_CHARS // 2
+  half = limit // 2
   return (
-      f"{text[:half]}\n[... {len(text) - RESULT_CHARS} characters cut"
+      f"{text[:half]}\n[... {len(text) - limit} characters cut"
       f" ...]\n{text[-half:]}"
   )
 
@@ -590,48 +591,64 @@ async def write_skeleton(session, path, inner):
 
 
 async def deliverable_state(session, path):
-  """(size, inner names, is_placeholder, text_words) or None.
+  """(size, names, is_placeholder, words, entries, inner_bytes) or None.
 
-  text_words counts words in the deliverable's text parts (docx/xlsx XML
-  with tags stripped, zip inner text files, or the raw file), so a
-  skeleton-sized or near-empty file cannot pass as real content
-  (run 51372895629: two 1198-byte skeleton docx counted as delivered).
+  Really unzips zip/docx/xlsx deliverables: counts non-empty entries and
+  total uncompressed bytes, and counts words in inner text parts including
+  docx/xlsx nested inside a submission.zip. A 146-byte skeleton zip (one
+  30-byte README, PLACEHOLDER) can never look substantive (run
+  51616869758: three such zips, all reward 0).
   """
   if not path:
     return None
   script = (
-      "import os,zipfile,re\n"
+      "import os,zipfile,re,io\n"
       f"p={path!r}\n"
       "size=os.path.getsize(p) if os.path.exists(p) else 0\n"
-      "names=''; ph=False; words=0\n"
+      "names=''; ph=False; words=0; entries=0; inner=0\n"
       "def count(raw):\n"
       "  global ph, words\n"
       "  if b'PLACEHOLDER' in raw: ph=True\n"
       "  words+=len(re.sub(rb'<[^>]+>',b' ',raw).decode('utf-8','ignore').split())\n"
+      "def count_zip(z):\n"
+      "  global entries, inner\n"
+      "  for info in z.infolist():\n"
+      "    if info.is_dir(): continue\n"
+      "    if info.file_size>0: entries+=1\n"
+      "    inner+=info.file_size\n"
+      "    n=info.filename.lower()\n"
+      "    if n.endswith(('.xml','.md','.txt','.json','.csv','.ifc')):\n"
+      "      count(z.read(info)[:2000000])\n"
+      "    elif n.endswith(('.docx','.xlsx')):\n"
+      "      try:\n"
+      "        zz=zipfile.ZipFile(io.BytesIO(z.read(info)[:20000000]))\n"
+      "        for m in zz.namelist():\n"
+      "          if m.endswith('.xml'): count(zz.read(m)[:2000000])\n"
+      "      except Exception: pass\n"
       "if size and p.endswith(('.zip','.docx','.xlsx')):\n"
       "  try:\n"
-      "    z=zipfile.ZipFile(p); names=','.join(z.namelist())\n"
-      "    for n in z.namelist():\n"
-      "      if n.endswith(('.xml','.md','.txt','.json','.csv','.ifc')):\n"
-      "        count(z.read(n)[:2000000])\n"
+      "    z=zipfile.ZipFile(p); names=','.join(z.namelist()); count_zip(z)\n"
       "  except Exception: ph=True\n"
       "elif size:\n"
-      "  count(open(p,'rb').read(2000000))\n"
-      "print(size); print(names); print(words); print('PLACEHOLDER' if ph else 'REAL')\n")
+      "  count(open(p,'rb').read(2000000)); entries=1; inner=size\n"
+      "print(size); print(names); print(words); print(entries); print(inner)\n"
+      "print('PLACEHOLDER' if ph else 'REAL')\n")
   try:
     r = await session.exec("python3 - <<'PY'\n" + script + "PY")
     lines = (r.get("output") or "").strip().splitlines()
-    return int(lines[-4]), lines[-3], lines[-1] == "PLACEHOLDER", int(lines[-2])
+    return (int(lines[-6]), lines[-5], lines[-1] == "PLACEHOLDER",
+            int(lines[-4]), int(lines[-3]), int(lines[-2]))
   except Exception:
     return None
 
 
-def deliverable_quality(path, size, words, placeholder):
+def deliverable_quality(path, size, words, placeholder, entries=0, inner=0):
   """True only for a substantive deliverable, never the skeleton.
 
   Thresholds are deliberately above anything a stub can reach (skeleton
   docx/xlsx is ~1.2KB / 4 words): docx >8KB and >=500 words, xlsx >8KB
-  and >=300 cell tokens, zip >20KB or (>8KB and >=600 words), pdf
+  and >=300 cell tokens, zip >8KB with >=8KB uncompressed inner content and >=500 inner
+  words (or >=40KB binary-heavy), pdf
   >=15KB (text not extracted), ifc >=20KB and >=1000 tokens, text
   formats >=4KB and >=500 words. Missing a threshold never fails the
   task outright: it only keeps the harness forcing write/improve
@@ -645,7 +662,14 @@ def deliverable_quality(path, size, words, placeholder):
   if ext == ".xlsx":
     return size > 8000 and words >= 300
   if ext == ".zip":
-    return size > 20000 or (size > 8000 and words >= 600)
+    # Unzipped substance, not container size: at least one non-empty entry,
+    # >=8KB uncompressed, and either >=500 words of inner text or >=40KB
+    # of binary-heavy content (pdf/ifc/xlsx packages). The 146-byte
+    # skeleton (1 entry, 30 inner bytes, 5 words, PLACEHOLDER) never passes.
+    # No container-size floor: a text-heavy package can compress below
+    # 8KB while holding >25KB / thousands of words inside.
+    return (entries >= 1 and inner >= 8000
+            and (words >= 500 or inner >= 40000))
   if ext == ".pdf":
     return size >= 15000
   if ext == ".ifc":
@@ -655,29 +679,155 @@ def deliverable_quality(path, size, words, placeholder):
   return size >= 8000
 
 
-def is_write_reply(turn, deliverable):
-  """Heuristic: did this reply's tool calls write/edit a deliverable?
+def pack_instruction(deliverable):
+  """Exact packaging instruction for a zip deliverable (else generic)."""
+  if not deliverable:
+    return ("Write the COMPLETE deliverable to exactly the path the task "
+            "names now (calculations, tables, conclusions), then re-open "
+            "it in the same reply to verify size/content.")
+  if deliverable.endswith(".zip"):
+    return (
+        f"Write the COMPLETE deliverable to exactly {deliverable}: one bash "
+        "python script that reads the task inputs itself, writes every "
+        "required inner file (calculations with numbers, tables, "
+        "conclusions - well over 8KB uncompressed and 500 words of inner "
+        "text in total), packs them with zipfile into that exact "
+        "submission.zip path, then re-opens the zip in the same reply and "
+        "prints namelist + entry sizes to verify. If you already wrote "
+        "content files elsewhere, pack those files into "
+        f"{deliverable} now instead of rewriting. A zip containing only a "
+        "README/PLACEHOLDER scores 0.")
+  return (
+      f"Write the COMPLETE deliverable to exactly {deliverable} now (one "
+      "bash python script or write_file: calculations with numbers, "
+      "tables, conclusions; docx/xlsx well over 8KB, docx at least ~500 "
+      "words), then re-open it in the same reply to verify size/content.")
 
-  Counts a write_file-style tool, or a bash call that names the
-  deliverable (or, when its path is unknown, a deliverable-like file)
-  together with a write marker. Mere reads (ls/cat/grep of the path)
-  do not count. agent() also counts a reply when the deliverable
-  measurably grows, so this only needs to catch same-size rewrites.
+
+def is_write_call(call, deliverable):
+  """True if this single tool call writes a deliverable/inner file.
+
+  Deliberately strict for bash: the command must name the deliverable (or
+  an output/ path) together with a real write pattern (zipfile packing,
+  open(...,'w'), redirect onto the file, cp/mv onto it, save). Pure reads
+  (cat/head/ls/find/grep, python scripts that only open inputs) are not
+  writes, however many files they mention.
   """
-  markers = (">", "open(", "write", "zipfile", "document(", "workbook",
-             "save(", "tee ", "cp ", "mv ", "to_excel", "to_csv")
+  fn = call.get("function") or {}
+  name = (fn.get("name") or "").lower()
+  args = (fn.get("arguments") or "").lower()
   base = os.path.basename(deliverable).lower() if deliverable else ""
-  for call in turn.get("tool_calls") or []:
-    fn = call.get("function") or {}
-    name = (fn.get("name") or "").lower()
-    args = (fn.get("arguments") or "").lower()
-    if "write" in name or "edit" in name or "create" in name:
+  if "write" in name or "edit" in name or "create" in name:
+    # write_file: substantive content, or aimed at the deliverable/output
+    try:
+      parsed = json.loads(fn.get("arguments") or "{}")
+      path = str(parsed.get("path") or "").lower()
+      content = str(parsed.get("content") or "")
+      return bool((base and base in path) or "output/" in path
+                  or len(content) >= 1000)
+    except Exception:
       return True
-    named = base in args if base else any(
-        e in args for e in (".docx", ".xlsx", ".pdf", ".ifc", "output/"))
-    if named and any(m in args for m in markers):
+  if name == "bash":
+    # Running a solver script the model already wrote is a write step.
+    if re.search(r"python3?\s+[\w./-]+\.py\b", args) and len(args) < 400:
+      return True
+    targets = [t for t in (base, "output/") if t and t in args]
+    if not targets:
+      return False
+    if "zipfile" in args or "writestr" in args:
+      return True
+    if base and re.search(r'(?:^|[";&|]\s*)zip\s', args):
+      return True
+    if re.search(r"open\([^)]*(?:submission|output/)[^)]*['\"][wa]", args):
+      return True
+    if base and re.search(r'>>?\s*[^\s\'\"]*' + re.escape(base), args):
+      return True
+    if re.search(r'>>?\s*[^\s\'\"]*output/', args):
+      return True
+    if any(m in args for m in ("save(", "to_excel", "to_csv", "document(",
+                                "workbook")):
+      return True
+    if base and re.search(r"\b(?:cp|mv)\b[^\n]*" + re.escape(base), args):
       return True
   return False
+
+
+def is_verify_call(call, deliverable):
+  """Short read-only check of the deliverable itself (ls/stat/unzip -l)."""
+  fn = call.get("function") or {}
+  if (fn.get("name") or "").lower() != "bash" or not deliverable:
+    return False
+  args = (fn.get("arguments") or "").lower()
+  base = os.path.basename(deliverable).lower()
+  return bool(base in args and len(args) < 600
+              and not any(x in args for x in
+                          ("cat ", "head ", "tail ", "grep ", "find ",
+                           "project/", "task.md")))
+
+
+def is_write_reply(turn, deliverable):
+  """Did any tool call in this reply write/improve a deliverable?"""
+  return any(is_write_call(c, deliverable)
+             for c in turn.get("tool_calls") or [])
+
+
+async def rescue_pack(session, deliverable):
+  """0-call fallback: pack substantive files the model left outside the zip.
+
+  Only fires when the zip is still placeholder/thin and >=8KB of real
+  deliverable-like files sit in output/ or the task root. For a thin
+  docx/xlsx/pdf, copies a substantive same-format file onto the exact
+  deliverable path. Never overwrites a substantive deliverable.
+  """
+  if not deliverable:
+    return
+  script = (
+      "import os,zipfile,shutil\n"
+      f"p={deliverable!r}\n"
+      "d=os.path.dirname(p) or '.'; parent=os.path.dirname(d) or '.'\n"
+      "ext=os.path.splitext(p)[1].lower()\n"
+      "skip=('task','instruction','template','input','source','existing',"
+      "'superseded','.keep')\n"
+      "cands=[]\n"
+      "for base in (d,parent):\n"
+      "  try: names=os.listdir(base)\n"
+      "  except Exception: continue\n"
+      "  for n in names:\n"
+      "    fp=os.path.join(base,n)\n"
+      "    if not os.path.isfile(fp) or n.startswith('.'): continue\n"
+      "    if os.path.abspath(fp)==os.path.abspath(p): continue\n"
+      "    if any(k in n.lower() for k in skip): continue\n"
+      "    if os.path.splitext(n)[1].lower() not in "
+      "('.md','.txt','.csv','.json','.docx','.xlsx','.pdf','.ifc','.png',"
+      "'.jpg','.svg'): continue\n"
+      "    sz=os.path.getsize(fp)\n"
+      "    if sz>=2000: cands.append((fp,n,sz))\n"
+      "cur=os.path.getsize(p) if os.path.exists(p) else 0; inner=0; ph=False\n"
+      "if ext=='.zip' and cur:\n"
+      "  try:\n"
+      "    z=zipfile.ZipFile(p); inner=sum(i.file_size for i in z.infolist())\n"
+      "    ph=any(b'PLACEHOLDER' in z.read(i)[:100000] for i in z.infolist() "
+      "if i.file_size<200000)\n"
+      "  except Exception: ph=True\n"
+      "if ext=='.zip' and cands and sum(c[2] for c in cands)>=8000 "
+      "and (ph or inner<8000):\n"
+      "  seen=set()\n"
+      "  with zipfile.ZipFile(p,'w',zipfile.ZIP_DEFLATED) as z:\n"
+      "    for fp,n,sz in cands:\n"
+      "      if n in seen: continue\n"
+      "      seen.add(n); z.write(fp,n)\n"
+      "  print('rescue-packed',sorted(seen),os.path.getsize(p))\n"
+      "elif ext in ('.docx','.xlsx','.pdf') and cur<8000:\n"
+      "  same=[c for c in cands if c[1].lower().endswith(ext) and c[2]>=8000]\n"
+      "  if same:\n"
+      "    same.sort(key=lambda c:-c[2]); shutil.copyfile(same[0][0],p)\n"
+      "    print('rescue-copied',same[0][1],os.path.getsize(p))\n"
+      "  else: print('rescue-none')\n"
+      "else: print('rescue-none',cur,inner,ph,len(cands))\n")
+  try:
+    await session.exec("python3 - <<'PY'\n" + script + "PY")
+  except Exception:
+    pass
 
 
 async def agent(session, messages, tools, until, final=False, max_calls=0,
@@ -727,7 +877,8 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
     hard_wrap = (left is not None and left < until) or budget_up
     # After a rejected early final, even the last call must write rather
     # than summarise: the deliverable is scored, the summary is not.
-    wrap_up = hard_wrap or (call_up and not force_continue)
+    wrap_up = hard_wrap or (call_up and not force_continue
+                            and (not MAX_CALLS or deliverable_done))
     if not wrap_up and not reminded and BUDGET["input"] > 4_000_000:
       reminded = True
       messages.append({
@@ -846,6 +997,7 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
                   "it with one python script (substantive memo/workbook, "
                   "well over 8KB and 500 words for a docx), then re-open "
                   "it in the same reply to verify size and content. "
+                  + pack_instruction(deliverable) + " "
                   "Back up a good existing file (cp to .bak) before "
                   "overwriting it. If the deliverable path was not "
                   "parsed, create exactly the file the task names."),
@@ -869,9 +1021,34 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
       await session.log(
           f"{call['function']['name']} {call['function']['arguments'][:200]}"
       )
+    # Exploration blockade (run 51616869758: three zip tasks spent every
+    # reply batched-exploring, gate notes appended to the last tool result
+    # were ignored, budget died over a 146-byte skeleton). The final-gate
+    # only blocks summaries; it cannot stop exploration tool calls. So
+    # from the write reply on, non-write calls are NOT executed until the
+    # deliverable is substantive - the model gets a blocked result naming
+    # the exact deliverable path and packaging instead of more inputs.
+    block_from = 2 if MAX_CALLS <= 8 else 3
+    async def _run(call):
+      if (MAX_CALLS and deliverable and not quality_ok
+          and BUDGET["calls"] >= block_from
+          and not is_write_call(call, deliverable)
+          and not is_verify_call(call, deliverable)):
+        return (
+            "BLOCKED by harness: exploration is over and this call was "
+            "NOT executed. The deliverable "
+            f"{deliverable} is still {last_size} bytes / ~{last_words} "
+            f"words (placeholder/thin) and only "
+            f"{max(0, MAX_CALLS - BUDGET['calls'])} model call(s) remain "
+            "after this one. Do not read/list/cat any more input files. "
+            + pack_instruction(deliverable)
+            + " Your writing script may read the task inputs itself; "
+            "that is allowed inside the same bash call that writes the "
+            "deliverable.")
+      return await run_tool(session, call["function"])
     # Independent calls in one reply run concurrently; order is preserved.
     contents = await asyncio.gather(*(
-        run_tool(session, call["function"]) for call in turn["tool_calls"]
+        _run(call) for call in turn["tool_calls"]
     ))
     for call, content in zip(turn["tool_calls"], contents):
       messages.append(
@@ -886,11 +1063,12 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
       wrote = is_write_reply(turn, deliverable)
       state = await deliverable_state(session, deliverable) if deliverable else None
       if state:
-        size, names, placeholder, words = state
+        size, names, placeholder, words, entries, inner = state
         if (size > last_size or words > last_words) and not placeholder:
           wrote = True  # deliverable measurably grew this reply
         last_size, last_words = size, words
-        quality_ok = deliverable_quality(deliverable, size, words, placeholder)
+        quality_ok = deliverable_quality(deliverable, size, words,
+                                         placeholder, entries, inner)
       if wrote:
         write_replies += 1
       # Unknown deliverable path: quality cannot be checked, so the
@@ -903,18 +1081,19 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
               "summary is accepted.")
       if state:
         note += (f" Deliverable {deliverable}: {last_size} bytes, "
-                 f"~{last_words} words, contents: {names or 'none'}"
+                 f"~{last_words} words, {entries} non-empty entries / "
+                 f"{inner} uncompressed bytes, contents: {names or 'none'}"
                  + (" - still the PLACEHOLDER skeleton." if placeholder
                     else " - substantive." if quality_ok
                     else " - too thin to count as done."))
       note += "]"
       if not deliverable_done and remaining > 0:
         if deliverable and not quality_ok:
-          note += ("\nSTOP exploring. Your NEXT reply must write/expand "
-                   f"the real {deliverable} (one bash python script: "
-                   "calculations, tables, conclusions; docx/xlsx well "
-                   "over 8KB). Imperfect numbers earn partial credit; "
-                   "a skeleton scores 0.")
+          note += ("\nSTOP exploring - further read/list/cat calls will "
+                   "be BLOCKED unexecuted. Your NEXT reply must write "
+                   "the real deliverable. " + pack_instruction(deliverable)
+                   + " Imperfect numbers earn partial credit; a skeleton "
+                   "scores 0.")
         elif write_replies < min_write:
           note += ("\nDeliverable exists but is not finished: your NEXT "
                    "reply must improve/verify it with tools - recompute "
@@ -995,7 +1174,12 @@ async def solve(session):
         "over 8KB, docx at least ~500 words of real calculations, "
         "tables and conclusions - the ~1.2KB skeleton never counts). "
         "Spend every call: explore once, then write, expand, verify. "
-        "Batch 5-15 independent tool calls per reply.")
+        "Batch 5-15 independent tool calls per reply. HARD RULE: from "
+        "reply 2 on, the harness BLOCKS (does not execute) every "
+        "read/list/cat exploration call until the deliverable on disk is "
+        "substantive, so reply 2 must be the writing reply - your writing "
+        "script may read the inputs itself inside the same bash call. "
+        + pack_instruction(deliverable))
   try:
     if not MAX_CALLS:
       plan = await agent(
@@ -1056,8 +1240,10 @@ async def solve(session):
         f"Harness stopped before finishing: {type(exc).__name__}: {exc}\n"
         f"Plan so far:\n{plan[:2000]}\nFiles present:\n{files}")
   if MAX_CALLS:
-    # Rescue: if the worker deleted/corrupted the deliverable, restore
-    # the skeleton so artifacts are never empty (0 model calls).
+    # Rescue-pack substantive files left outside a thin zip, then restore
+    # the skeleton only if the deliverable is still missing/invalid
+    # (0 model calls either way).
+    await rescue_pack(session, deliverable)
     await write_skeleton(session, deliverable, inner)
   out = summary or session.final_message or "Harness produced no summary."
   out += (
