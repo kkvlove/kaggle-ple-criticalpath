@@ -1,0 +1,129 @@
+=== TASK wind-diaphragm-shear cap=6 2026-12-25T12:09:24Z ===
+task=wind-diaphragm-shear exit=0
+  missing  permission-to-operate-memo
+  missing  backfeed-energization-reply
+  missing  lv-cable-sizing
+commit them with the harness: git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry add -A && git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry commit -m 'dev artifacts'
+artifacts/: 11 of 29 dev tasks usable, 18 missing
+  warning  18 of 29 dev tasks have no folder and count 0: data-hall-mep-routing, fire-test-validation-memo, data-hall-mep-routing-offset, data-center-site-model, solar-supplemental-review and 13 more
+  warning  manifest.json records no harness (a run with --url, or of an entry outside a git repository): nothing ties these artifacts to the harness you submit
+  missing  data-hall-mep-routing
+  missing  fire-test-validation-memo
+  missing  data-hall-mep-routing-offset
+  ok       eor-review-corrections  (1 file(s), 0.2 MiB)
+  ok       foundation-strategy  (1 file(s), 0.2 MiB)
+  ok       landscape-sheet-revision  (0 file(s), 0.0 MiB)
+  missing  data-center-site-model
+  ok       engineers-estimate-check  (1 file(s), 0.0 MiB)
+  ok       footing-settlement-verification  (0 file(s), 0.1 MiB)
+  missing  solar-supplemental-review
+  missing  solar-witness-test-package
+  ok       frame-extension-method  (1 file(s), 0.1 MiB)
+  missing  fire-solve-convergence
+  missing  les-mesh-resolution
+  missing  mv-conveyance-study
+  missing  data-hall-device-takeoff
+  missing  division-26-specifications
+  missing  heat-rejection-life-cycle-cost
+  missing  cooling-water-flush-plan
+  ok       wind-diaphragm-shear  (1 file(s), 0.1 MiB)
+  missing  seismic-diaphragm-shear
+  ok       roof-deck-design  (1 file(s), 0.0 MiB)
+  ok       fill-compaction-acceptance  (1 file(s), 0.0 MiB)
+  ok       shoring-design-verification  (0 file(s), 0.0 MiB)
+  ok       emergency-spillway-check  (1 file(s), 0.0 MiB)
+  missing  pre-application-capacity-response
+  missing  permission-to-operate-memo
+  missing  backfeed-energization-reply
+  missing  lv-cable-sizing
+kit check skipped during quota run
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   27G  118G  19% /
+DONE tar: tar czf ../artifacts.tar.gz -C ../entry artifacts
+task=wind-diaphragm-shear upstream=6 total_upstream=6
+=== TASK seismic-diaphragm-shear cap=6 2026-12-25T12:18:04Z ===
+task=seismic-diaphragm-shear exit=0
+  missing  permission-to-operate-memo
+  missing  backfeed-energization-reply
+  missing  lv-cable-sizing
+commit them with the harness: git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry add -A && git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry commit -m 'dev artifacts'
+artifacts/: 12 of 29 dev tasks usable, 17 missing
+  warning  17 of 29 dev tasks have no folder and count 0: data-hall-mep-routing, fire-test-validation-memo, data-hall-mep-routing-offset, data-center-site-model, solar-supplemental-review and 12 more
+  warning  manifest.json records no harness (a run with --url, or of an entry outside a git repository): nothing ties these artifacts to the harness you submit
+  missing  data-hall-mep-routing
+  missing  fire-test-validation-memo
+  missing  data-hall-mep-routing-offset
+  ok       eor-review-corrections  (1 file(s), 0.2 MiB)
+  ok       foundation-strategy  (1 file(s), 0.2 MiB)
+  ok       landscape-sheet-revision  (0 file(s), 0.0 MiB)
+  missing  data-center-site-model
+  ok       engineers-estimate-check  (1 file(s), 0.0 MiB)
+  ok       footing-settlement-verification  (0 file(s), 0.1 MiB)
+  missing  solar-supplemental-review
+  missing  solar-witness-test-package
+  ok       frame-extension-method  (1 file(s), 0.1 MiB)
+  missing  fire-solve-convergence
+  missing  les-mesh-resolution
+  missing  mv-conveyance-study
+  missing  data-hall-device-takeoff
+  missing  division-26-specifications
+  missing  heat-rejection-life-cycle-cost
+  missing  cooling-water-flush-plan
+  ok       wind-diaphragm-shear  (1 file(s), 0.1 MiB)
+  ok       seismic-diaphragm-shear  (1 file(s), 0.0 MiB)
+  ok       roof-deck-design  (1 file(s), 0.0 MiB)
+  ok       fill-compaction-acceptance  (1 file(s), 0.0 MiB)
+  ok       shoring-design-verification  (0 file(s), 0.0 MiB)
+  ok       emergency-spillway-check  (1 file(s), 0.0 MiB)
+  missing  pre-application-capacity-response
+  missing  permission-to-operate-memo
+  missing  backfeed-energization-reply
+  missing  lv-cable-sizing
+kit check skipped during quota run
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   27G  118G  19% /
+DONE tar: tar czf ../artifacts.tar.gz -C ../entry artifacts
+task=seismic-diaphragm-shear upstream=6 total_upstream=12
+=== TASK data-center-site-model cap=6 2026-12-25T12:28:22Z ===
+task=data-center-site-model exit=1
+
+ple-harness-v2 (google-cloud/gemini-3.8-flash): 0.000 over 1 task(s)
+results: /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20261225-122945/results.json
+
+artifacts: 1 task(s) in /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20261225-122945/artifacts
+  /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry/artifacts: replaced data-center-site-model
+artifacts/: 12 of 29 dev tasks usable, 1 empty, 16 missing
+  warning  16 of 29 dev tasks have no folder and count 0: data-hall-mep-routing, fire-test-validation-memo, data-hall-mep-routing-offset, solar-supplemental-review, solar-witness-test-package and 11 more
+  warning  manifest.json records no harness (a run with --url, or of an entry outside a git repository): nothing ties these artifacts to the harness you submit
+  missing  data-hall-mep-routing
+  missing  fire-test-validation-memo
+  missing  data-hall-mep-routing-offset
+  ok       eor-review-corrections  (1 file(s), 0.2 MiB)
+  ok       foundation-strategy  (1 file(s), 0.2 MiB)
+  ok       landscape-sheet-revision  (0 file(s), 0.0 MiB)
+  empty    data-center-site-model  (0 file(s), 0.0 MiB)
+           refused: nothing this task's grader reads: no file under files/ (its grader does not read final_message.md)
+  ok       engineers-estimate-check  (1 file(s), 0.0 MiB)
+  ok       footing-settlement-verification  (0 file(s), 0.1 MiB)
+  missing  solar-supplemental-review
+  missing  solar-witness-test-package
+  ok       frame-extension-method  (1 file(s), 0.1 MiB)
+  missing  fire-solve-convergence
+  missing  les-mesh-resolution
+  missing  mv-conveyance-study
+  missing  data-hall-device-takeoff
+  missing  division-26-specifications
+  missing  heat-rejection-life-cycle-cost
+  missing  cooling-water-flush-plan
+  ok       wind-diaphragm-shear  (1 file(s), 0.1 MiB)
+  ok       seismic-diaphragm-shear  (1 file(s), 0.0 MiB)
+  ok       roof-deck-design  (1 file(s), 0.0 MiB)
+  ok       fill-compaction-acceptance  (1 file(s), 0.0 MiB)
+  ok       shoring-design-verification  (0 file(s), 0.0 MiB)
+  ok       emergency-spillway-check  (1 file(s), 0.0 MiB)
+  missing  pre-application-capacity-response
+  missing  permission-to-operate-memo
+  missing  backfeed-energization-reply
+  missing  lv-cable-sizing
+commit them with the harness, though data-center-site-model would count 0 on the server (see above): git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry add -A && git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry commit -m 'dev artifacts'
+task=data-center-site-model upstream=6 total_upstream=18

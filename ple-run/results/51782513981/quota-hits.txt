@@ -1,0 +1,2 @@
+results/run-seismic-diaphragm-shear.log:kit check skipped during quota run
+results/run-wind-diaphragm-shear.log:kit check skipped during quota run

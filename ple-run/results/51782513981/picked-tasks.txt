@@ -1,0 +1,1 @@
+wind-diaphragm-shear,seismic-diaphragm-shear,data-center-site-model
