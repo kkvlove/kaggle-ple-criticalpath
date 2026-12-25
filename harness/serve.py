@@ -528,7 +528,7 @@ def parse_deliverable(instruction):
     m = re.search(r"(output/[\w.-]+\.zip)", instruction)
   if m:
     inner = []
-    for name in re.findall(r"\*\*`?([\w.-]+\.(?:json|md|xlsx|csv|pdf|docx|txt|ifc))`?\*\*", instruction):
+    for name in re.findall(r"`([\w.-]+\.(?:json|md|xlsx|csv|pdf|docx|txt|ifc|dxf))`", instruction):
       if name not in inner and name != "task.md":
         inner.append(name)
     return m.group(1), inner[:12]
@@ -591,7 +591,11 @@ async def write_skeleton(session, path, inner):
 
 
 async def deliverable_state(session, path):
-  """(size, names, is_placeholder, words, entries, inner_bytes) or None.
+  """(size, names, is_placeholder, words, entries, inner_bytes,
+  xlsx_data_rows, header_only_sheets) or None. xlsx_data_rows is -1 when
+  no workbook is present; wind-diaphragm-shear (run 51782513981) shipped
+  9 schedule sheets + Register all header-only (0 data rows) inside a
+  24.5KB zip and scored 0 - size/words alone cannot see that.
 
   Really unzips zip/docx/xlsx deliverables: counts non-empty entries and
   total uncompressed bytes, and counts words in inner text parts including
@@ -605,13 +609,13 @@ async def deliverable_state(session, path):
       "import os,zipfile,re,io\n"
       f"p={path!r}\n"
       "size=os.path.getsize(p) if os.path.exists(p) else 0\n"
-      "names=''; ph=False; words=0; entries=0; inner=0\n"
+      "names=''; ph=False; words=0; entries=0; inner=0; drows=-1; esheets=0\n"
       "def count(raw):\n"
       "  global ph, words\n"
       "  if b'PLACEHOLDER' in raw: ph=True\n"
       "  words+=len(re.sub(rb'<[^>]+>',b' ',raw).decode('utf-8','ignore').split())\n"
       "def count_zip(z):\n"
-      "  global entries, inner\n"
+      "  global entries, inner, drows, esheets\n"
       "  for info in z.infolist():\n"
       "    if info.is_dir(): continue\n"
       "    if info.file_size>0: entries+=1\n"
@@ -624,25 +628,41 @@ async def deliverable_state(session, path):
       "        zz=zipfile.ZipFile(io.BytesIO(z.read(info)[:20000000]))\n"
       "        for m in zz.namelist():\n"
       "          if m.endswith('.xml'): count(zz.read(m)[:2000000])\n"
+      "        if n.endswith('.xlsx'):\n"
+      "          if drows<0: drows=0\n"
+      "          for m in zz.namelist():\n"
+      "            if 'worksheets/sheet' in m and m.endswith('.xml'):\n"
+      "              nr=zz.read(m).count(b'<row')\n"
+      "              drows+=max(0,nr-1)\n"
+      "              if nr<=1: esheets+=1\n"
       "      except Exception: pass\n"
       "if size and p.endswith(('.zip','.docx','.xlsx')):\n"
       "  try:\n"
       "    z=zipfile.ZipFile(p); names=','.join(z.namelist()); count_zip(z)\n"
+      "    if p.endswith('.xlsx'):\n"
+      "      drows=0\n"
+      "      for m in z.namelist():\n"
+      "        if 'worksheets/sheet' in m and m.endswith('.xml'):\n"
+      "          nr=z.read(m).count(b'<row'); drows+=max(0,nr-1)\n"
+      "          if nr<=1: esheets+=1\n"
       "  except Exception: ph=True\n"
       "elif size:\n"
       "  count(open(p,'rb').read(2000000)); entries=1; inner=size\n"
       "print(size); print(names); print(words); print(entries); print(inner)\n"
+      "print(drows); print(esheets)\n"
       "print('PLACEHOLDER' if ph else 'REAL')\n")
   try:
     r = await session.exec("python3 - <<'PY'\n" + script + "PY")
     lines = (r.get("output") or "").strip().splitlines()
-    return (int(lines[-6]), lines[-5], lines[-1] == "PLACEHOLDER",
-            int(lines[-4]), int(lines[-3]), int(lines[-2]))
+    return (int(lines[-8]), lines[-7], lines[-1] == "PLACEHOLDER",
+            int(lines[-6]), int(lines[-5]), int(lines[-4]),
+            int(lines[-3]), int(lines[-2]))
   except Exception:
     return None
 
 
-def deliverable_quality(path, size, words, placeholder, entries=0, inner=0):
+def deliverable_quality(path, size, words, placeholder, entries=0, inner=0,
+                        data_rows=-1, empty_sheets=0):
   """True only for a substantive deliverable, never the skeleton.
 
   Thresholds are deliberately above anything a stub can reach (skeleton
@@ -660,7 +680,7 @@ def deliverable_quality(path, size, words, placeholder, entries=0, inner=0):
   if ext == ".docx":
     return size > 8000 and words >= 500
   if ext == ".xlsx":
-    return size > 8000 and words >= 300
+    return size > 8000 and words >= 300 and data_rows >= 10
   if ext == ".zip":
     # Unzipped substance, not container size: at least one non-empty entry,
     # >=8KB uncompressed, and either >=500 words of inner text or >=40KB
@@ -668,6 +688,8 @@ def deliverable_quality(path, size, words, placeholder, entries=0, inner=0):
     # skeleton (1 entry, 30 inner bytes, 5 words, PLACEHOLDER) never passes.
     # No container-size floor: a text-heavy package can compress below
     # 8KB while holding >25KB / thousands of words inside.
+    if data_rows >= 0 and (data_rows < 20 or empty_sheets >= 3):
+      return False  # header-only workbooks score 0 however big the zip
     return (entries >= 1 and inner >= 8000
             and (words >= 500 or inner >= 40000))
   if ext == ".pdf":
@@ -693,7 +715,17 @@ def pack_instruction(deliverable):
         "conclusions - well over 8KB uncompressed and 500 words of inner "
         "text in total), packs them with zipfile into that exact "
         "submission.zip path, then re-opens the zip in the same reply and "
-        "prints namelist + entry sizes to verify. If you already wrote "
+        "prints namelist + entry sizes + DATA ROW COUNT of every xlsx "
+        "worksheet to verify. EVERY worksheet (schedules and constraint "
+        "register alike) must contain real data rows - a header-only "
+        "sheet scores 0 (run 51782513981 wind: 10 header-only sheets, "
+        "reward 0). Assert in the script that each sheet has >=1 data "
+        "row and the register >=10 rows; if an input parse yields no "
+        "rows, print what was found and fix the parse in the same "
+        "script instead of writing empty sheets. Every number must come "
+        "from the task input files or a stated assumption with its "
+        "calculation - never invent geometry, loads or capacities. "
+        "If you already wrote "
         "content files elsewhere, pack those files into "
         f"{deliverable} now instead of rewriting. A zip containing only a "
         "README/PLACEHOLDER scores 0.")
@@ -817,7 +849,7 @@ async def rescue_pack(session, deliverable):
       "      if n in seen: continue\n"
       "      seen.add(n); z.write(fp,n)\n"
       "  print('rescue-packed',sorted(seen),os.path.getsize(p))\n"
-      "elif ext in ('.docx','.xlsx','.pdf') and cur<8000:\n"
+      "elif ext in ('.docx','.xlsx','.pdf','.ifc') and cur<8000:\n"
       "  same=[c for c in cands if c[1].lower().endswith(ext) and c[2]>=8000]\n"
       "  if same:\n"
       "    same.sort(key=lambda c:-c[2]); shutil.copyfile(same[0][0],p)\n"
@@ -851,6 +883,8 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
   """
   # head: the start of an answer cut off at the output limit
   nudges, head, waits = 0, "", iter(RETRY_WAITS)
+  empty_replies = 0
+  effort_next = None  # lowered after an empty reply (seismic burn)
   step_calls = 0
   # Early-final gate (run 51372895629: 7 of 18 calls used, two skeleton
   # docx, one task final-answered on reply 1). A no-tool final is only
@@ -861,7 +895,7 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
   deliverable_done = False
   quality_ok = False
   write_replies = 0
-  min_write = max(0, min(4, MAX_CALLS - 2)) if MAX_CALLS else 0
+  min_write = max(0, min(3, MAX_CALLS - 2)) if MAX_CALLS else 0
   last_size = last_words = 0
   force_continue = False  # an early final was rejected: next call writes
   reminded = False  # one context-discipline reminder per step, past 4M input
@@ -924,7 +958,7 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
                   "required" if (MAX_CALLS and not deliverable_done
                                  and BUDGET["calls"] >= (1 if MAX_CALLS <= 8 else MAX_CALLS // 3))
                   else "auto"),
-              reasoning_effort=EFFORT,
+              reasoning_effort=effort_next or EFFORT,
               max_completion_tokens=MAX_OUTPUT_TOKENS,
           ),
           timeout,
@@ -1004,6 +1038,34 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
           })
           continue
         return text
+      if MAX_CALLS and not message.content:
+        # Empty reply (seismic-diaphragm-shear run 51782513981: 1 explore
+        # reply then empty replies burned calls 2-6 through the generic
+        # "Continue" nudge + NOT DONE nudge-reset loop, 879 output tokens
+        # total, skeleton scored 0). Never nudge generically in low-call
+        # mode: demand one small write call next, and lower reasoning
+        # effort so the reply fits instead of thinking itself empty.
+        empty_replies += 1
+        effort_next = "medium" if empty_replies == 1 else "low"
+        force_continue = True
+        nudges, head = 0, ""
+        if BUDGET["calls"] >= MAX_CALLS:
+          return text
+        messages.append({
+            "role": "user",
+            "content": (
+                "EMPTY REPLY - that burned a scarce model call and wrote "
+                "nothing. Your NEXT reply MUST be exactly ONE tool call "
+                "(bash or write_file) that writes real deliverable "
+                "content, and nothing else. Keep the script SHORT "
+                "(under ~6000 characters): write the narrative/calculation "
+                "file first with real numbers from the task files, or "
+                "one workbook with data rows, then pack/verify. Do not "
+                "attempt the whole package in one giant script, do not "
+                "explore, do not summarise. "
+                + pack_instruction(deliverable)),
+        })
+        continue
       nudges, head = nudges + 1, text
       messages.append({
           "role": "user",
@@ -1016,6 +1078,7 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
       continue
     nudges, head = 0, ""
     force_continue = False
+    effort_next = None
     messages.append(turn)
     for call in turn["tool_calls"]:
       await session.log(
@@ -1063,12 +1126,14 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
       wrote = is_write_reply(turn, deliverable)
       state = await deliverable_state(session, deliverable) if deliverable else None
       if state:
-        size, names, placeholder, words, entries, inner = state
+        (size, names, placeholder, words, entries, inner,
+         data_rows, empty_sheets) = state
         if (size > last_size or words > last_words) and not placeholder:
           wrote = True  # deliverable measurably grew this reply
         last_size, last_words = size, words
         quality_ok = deliverable_quality(deliverable, size, words,
-                                         placeholder, entries, inner)
+                                         placeholder, entries, inner,
+                                         data_rows, empty_sheets)
       if wrote:
         write_replies += 1
       # Unknown deliverable path: quality cannot be checked, so the
@@ -1083,6 +1148,10 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
         note += (f" Deliverable {deliverable}: {last_size} bytes, "
                  f"~{last_words} words, {entries} non-empty entries / "
                  f"{inner} uncompressed bytes, contents: {names or 'none'}"
+                 + (f", xlsx data rows: {data_rows}, header-only "
+                    f"sheets: {empty_sheets} (header-only sheets score 0; "
+                    "fill every sheet with data rows)" if data_rows >= 0
+                    else "")
                  + (" - still the PLACEHOLDER skeleton." if placeholder
                     else " - substantive." if quality_ok
                     else " - too thin to count as done."))
@@ -1163,13 +1232,16 @@ async def solve(session):
         f"\n\n## Call budget (hard): {MAX_CALLS} model replies total, no "
         "planner/verifier — you are the only worker. A placeholder skeleton "
         f"already sits at {deliverable or 'the deliverable path named in the task'}; "
-        "reply 1 = batched exploration ONLY, reply 2 MUST write the COMPLETE "
+        "reply 1 = ONE batched exploration script ONLY (print task.md "
+        "deliverable spec, template sheet names/headers, and the governing "
+        "criteria values as a compact summary - never dump whole files), "
+        "reply 2 MUST write the COMPLETE "
         "real deliverable (every section, best numbers so far; for .docx/.xlsx "
         "build it with one python script and verify it re-opens), replies "
         "3+ improve it in place, last reply is the no-tool summary. A run "
         "that only explores scores 0 (run 51298049306: three docx memo "
         "tasks, no file written, reward 0). The harness REJECTS an early "
-        "final summary: it is accepted only after at least 4 write/"
+        "final summary: it is accepted only after at least 3 write/"
         "improve replies and a substantive deliverable (docx/xlsx well "
         "over 8KB, docx at least ~500 words of real calculations, "
         "tables and conclusions - the ~1.2KB skeleton never counts). "
