@@ -101,6 +101,12 @@ def _proxy_budget():
 
 
 MAX_CALLS = int(os.environ.get("HARNESS_MAX_CALLS", "0")) or _proxy_budget()
+# Low-call empty-reply burn (runs 51782513981 + 51922376053: seismic/wind
+# explore once then empty replies at high effort, 265-1015 output tokens
+# total, skeleton zip scored 0). Start at medium effort in low-call mode;
+# an empty reply drops the next call to low (see agent()).
+if MAX_CALLS and MAX_CALLS <= 8 and not os.environ.get("REASONING_EFFORT"):
+  EFFORT = "medium"
 # Role shares of MAX_CALLS. Run 50600540147 (16 calls, 0 artifacts): planner
 # spent both replies exploring and never wrote a plan, worker explored one
 # single-tool reply at a time and never wrote the deliverable, wrap-up then
@@ -1046,7 +1052,7 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
         # mode: demand one small write call next, and lower reasoning
         # effort so the reply fits instead of thinking itself empty.
         empty_replies += 1
-        effort_next = "medium" if empty_replies == 1 else "low"
+        effort_next = "low"
         force_continue = True
         nudges, head = 0, ""
         if BUDGET["calls"] >= MAX_CALLS:
@@ -1062,8 +1068,10 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
                 "file first with real numbers from the task files, or "
                 "one workbook with data rows, then pack/verify. Do not "
                 "attempt the whole package in one giant script, do not "
-                "explore, do not summarise. "
-                + pack_instruction(deliverable)),
+                "explore, do not summarise. Write to a plain file next to "
+                "the deliverable (e.g. design_basis.md in the output "
+                "folder, or the deliverable itself if it is a text/ifc "
+                "file); packing comes in a later reply."),
         })
         continue
       nudges, head = nudges + 1, text
@@ -1235,10 +1243,13 @@ async def solve(session):
         "reply 1 = ONE batched exploration script ONLY (print task.md "
         "deliverable spec, template sheet names/headers, and the governing "
         "criteria values as a compact summary - never dump whole files), "
-        "reply 2 MUST write the COMPLETE "
-        "real deliverable (every section, best numbers so far; for .docx/.xlsx "
-        "build it with one python script and verify it re-opens), replies "
-        "3+ improve it in place, last reply is the no-tool summary. A run "
+        "reply 2 MUST write ONE small real file only (the narrative/"
+        "calculation text, under ~6000 characters of script, real numbers "
+        "from reply 1), reply 3 writes the workbook/register with data "
+        "rows, reply 4 packs/verifies the complete deliverable, last "
+        "reply is the no-tool summary. Do NOT attempt the whole package "
+        "in reply 2 - giant-script replies come back empty and burn the "
+        "budget (runs 51782513981, 51922376053). A run "
         "that only explores scores 0 (run 51298049306: three docx memo "
         "tasks, no file written, reward 0). The harness REJECTS an early "
         "final summary: it is accepted only after at least 3 write/"
@@ -1251,7 +1262,9 @@ async def solve(session):
         "read/list/cat exploration call until the deliverable on disk is "
         "substantive, so reply 2 must be the writing reply - your writing "
         "script may read the inputs itself inside the same bash call. "
-        + pack_instruction(deliverable))
+        + (f"Inner files required: {inner}. " if inner else "")
+        + "Every worksheet must contain real data rows (header-only "
+        "scores 0); assert row counts in the packing script.")
   try:
     if not MAX_CALLS:
       plan = await agent(
