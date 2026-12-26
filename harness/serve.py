@@ -641,7 +641,10 @@ async def deliverable_state(session, path):
       "              nr=zz.read(m).count(b'<row')\n"
       "              drows+=max(0,nr-1)\n"
       "              if nr<=1: esheets+=1\n"
-      "      except Exception: pass\n"
+      "      except Exception:\n"
+      "        if n.endswith('.xlsx'):\n"
+      "          if drows<0: drows=0\n"
+      "          esheets+=1\n"
       "if size and p.endswith(('.zip','.docx','.xlsx')):\n"
       "  try:\n"
       "    z=zipfile.ZipFile(p); names=','.join(z.namelist()); count_zip(z)\n"
@@ -742,6 +745,32 @@ def pack_instruction(deliverable):
       "words), then re-open it in the same reply to verify size/content.")
 
 
+def step_instruction(deliverable, write_replies):
+  """Small-step next-reply instruction (guard 493787da initial prompt).
+
+  The per-reply note and NOT DONE gate must say the same small step, not
+  re-dump the full pack instruction: reply 2 = one small narrative file,
+  reply 3 = workbook/register, reply 4+ = pack/verify. Dumping the whole
+  package spec every reply is what produced empty replies.
+  """
+  if write_replies <= 0:
+    return ("Your NEXT reply MUST be exactly ONE short tool call "
+            "(script under ~6000 characters) writing ONE small real "
+            "file only: the narrative/calculation text with real "
+            "numbers from the inputs, as a plain file next to the "
+            f"deliverable ({deliverable or 'the named file'}), e.g. "
+            "design_basis.md in the output folder (or the deliverable "
+            "itself if it is a text/ifc file). Do not pack yet, do "
+            "not explore, do not summarise.")
+  if write_replies == 1:
+    return ("Your NEXT reply MUST write the workbook/register only: "
+            "one short script, every worksheet with real data rows "
+            "(register >=10 rows), assert and print row counts. "
+            "Packing comes in the next reply; do not explore.")
+  return ("Your NEXT reply MUST pack/verify the complete deliverable. "
+          + pack_instruction(deliverable))
+
+
 def is_write_call(call, deliverable):
   """True if this single tool call writes a deliverable/inner file.
 
@@ -768,6 +797,19 @@ def is_write_call(call, deliverable):
   if name == "bash":
     # Running a solver script the model already wrote is a write step.
     if re.search(r"python3?\s+[\w./-]+\.py\b", args) and len(args) < 400:
+      return True
+    # Small-step writes (guard 493787da reply 2: one narrative file next
+    # to the deliverable) often use a path variable: p='.../output/
+    # design_basis.md'; open(p,'w') - no literal output/ inside open().
+    # That must not be exploration-blocked. A real write pattern plus a
+    # deliverable-ish target anywhere in the script counts.
+    write_pat = re.search(
+        r"open\([^)]*['\"][wa]b?['\"]|write_text|write_bytes|writestr|"
+        r"zipfile\.zipfile\([^)]*['\"]w|\.save\(|to_excel|to_csv|"
+        r"document\(|workbook", args)
+    targetish = (base and base in args) or "output/" in args or re.search(
+        r"[\w./-]\.(md|txt|json|csv|xlsx|docx|pdf|ifc|dxf)\b", args)
+    if write_pat and targetish:
       return True
     targets = [t for t in (base, "output/") if t and t in args]
     if not targets:
@@ -864,6 +906,42 @@ async def rescue_pack(session, deliverable):
       "else: print('rescue-none',cur,inner,ph,len(cands))\n")
   try:
     await session.exec("python3 - <<'PY'\n" + script + "PY")
+  except Exception:
+    pass
+
+
+async def final_cleanup_placeholder(session, deliverable):
+  """Delete a still-placeholder harness skeleton at the end (0 calls).
+
+  A 724B skeleton zip captures as a real deliverable, merges into the
+  manifest and grades 0 - a fake package that also hides the task from
+  the retry queue. Honest failure instead: if the deliverable still
+  contains PLACEHOLDER (harness skeleton never overwritten with real
+  content), remove it so kit marks the task empty and it is retried.
+  Real (even thin) model content is never deleted.
+  """
+  if not deliverable:
+    return
+  script = (
+      "import os,zipfile\n"
+      f"p={deliverable!r}\n"
+      "ph=False\n"
+      "if os.path.exists(p):\n"
+      "  if p.endswith(('.zip','.docx','.xlsx')):\n"
+      "    try:\n"
+      "      z=zipfile.ZipFile(p)\n"
+      "      ph=any(b'PLACEHOLDER' in z.read(i)[:100000] "
+      "for i in z.infolist() if i.file_size<200000)\n"
+      "    except Exception: ph=True\n"
+      "  else:\n"
+      "    ph=b'PLACEHOLDER' in open(p,'rb').read(200000)\n"
+      "if ph:\n"
+      "  os.remove(p); print('removed-placeholder-skeleton',p)\n"
+      "else: print('kept-deliverable',p,os.path.getsize(p) "
+      "if os.path.exists(p) else 0)\n")
+  try:
+    r = await session.exec("python3 - <<'PY'\n" + script + "PY")
+    await session.log((r.get("output") or "").strip()[:200])
   except Exception:
     pass
 
@@ -1018,7 +1096,13 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
           # required): do not end the session over a skeleton/thin
           # deliverable while calls remain. Force another write reply.
           force_continue = True
+          effort_next = "low"
           nudges, head = 0, ""
+          await session.log(
+              f"no-tool reply at call {BUDGET['calls']}/{MAX_CALLS} "
+              f"(content {len(message.content or '')} chars, "
+              f"finish={reply.choices[0].finish_reason}); forcing "
+              "small-step write at low effort")
           messages.append({
               "role": "user",
               "content": (
@@ -1037,7 +1121,7 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
                   "it with one python script (substantive memo/workbook, "
                   "well over 8KB and 500 words for a docx), then re-open "
                   "it in the same reply to verify size and content. "
-                  + pack_instruction(deliverable) + " "
+                  + step_instruction(deliverable, write_replies) + " "
                   "Back up a good existing file (cp to .bak) before "
                   "overwriting it. If the deliverable path was not "
                   "parsed, create exactly the file the task names."),
@@ -1053,6 +1137,10 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
         # effort so the reply fits instead of thinking itself empty.
         empty_replies += 1
         effort_next = "low"
+        await session.log(
+            f"empty reply at call {BUDGET['calls']}/{MAX_CALLS} "
+            f"(finish={reply.choices[0].finish_reason}); next call "
+            "forced one small write at low effort")
         force_continue = True
         nudges, head = 0, ""
         if BUDGET["calls"] >= MAX_CALLS:
@@ -1167,8 +1255,8 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
       if not deliverable_done and remaining > 0:
         if deliverable and not quality_ok:
           note += ("\nSTOP exploring - further read/list/cat calls will "
-                   "be BLOCKED unexecuted. Your NEXT reply must write "
-                   "the real deliverable. " + pack_instruction(deliverable)
+                   "be BLOCKED unexecuted. "
+                   + step_instruction(deliverable, write_replies)
                    + " Imperfect numbers earn partial credit; a skeleton "
                    "scores 0.")
         elif write_replies < min_write:
@@ -1325,11 +1413,11 @@ async def solve(session):
         f"Harness stopped before finishing: {type(exc).__name__}: {exc}\n"
         f"Plan so far:\n{plan[:2000]}\nFiles present:\n{files}")
   if MAX_CALLS:
-    # Rescue-pack substantive files left outside a thin zip, then restore
-    # the skeleton only if the deliverable is still missing/invalid
-    # (0 model calls either way).
+    # Rescue-pack substantive files left outside a thin zip, then delete
+    # a still-placeholder skeleton so the task fails honestly (empty,
+    # retried) instead of merging a fake package (0 model calls).
     await rescue_pack(session, deliverable)
-    await write_skeleton(session, deliverable, inner)
+    await final_cleanup_placeholder(session, deliverable)
   out = summary or session.final_message or "Harness produced no summary."
   out += (
       f"\n\n## Token usage (this task)\n{BUDGET['input']} input tokens,"
