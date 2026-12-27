@@ -194,4 +194,18 @@ jobs:
           git add "ple-run/results/${{ github.run_id }}"
           if [ -f ple-run/artifacts-merged.tar.gz.b64 ]; then git add ple-run/artifacts-merged.tar.gz.b64; fi
           git commit -m "ple-run results ${{ github.run_id }} [skip ci]" || echo "nothing to commit"
-          git push || echo "push failed"
+          pushed=0
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then pushed=1; break; fi
+            echo "push attempt $attempt failed; rebasing onto latest origin/main"
+            git fetch origin main || { echo "fetch failed"; break; }
+            if ! git rebase origin/main; then
+              git rebase --abort || true
+              echo "rebase conflict; results commit cannot be replayed automatically"
+              break
+            fi
+          done
+          if [ "$pushed" != "1" ]; then
+            echo "ERROR: failed to push ple-run results after 3 attempts" >&2
+            exit 1
+          fi
