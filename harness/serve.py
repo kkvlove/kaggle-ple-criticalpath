@@ -214,6 +214,14 @@ tool says the checker is unavailable, say so explicitly — never claim a checke
 3. Context discipline: never dump a whole file or CSV into a tool call or reply; use head/sed/grep/python \
 summaries to pull exactly the lines or aggregates you need.""" + CHECKLIST
 
+# Low-call worker prompt (run 52078892133: fix2 small-step notes still
+# lost to the full WORKER system prompt - batch 5-15 calls, complete
+# scripts, long checklist - and calls 2-5 came back empty/no-tool on
+# all three tasks, 613-2303 output tokens total, no file written).
+# In low-call mode the system prompt itself must say the small step:
+# one tool call per reply, write one small file at a time.
+WORKER_LOW = """You are an engineer in a Linux container with no internet access; bash starts in {workdir}. You have only a few model replies total. Send exactly ONE tool call per reply - never batch, never summarise until the last reply. Reply 1: one short exploration script printing a compact summary of the task spec, template headers and governing values (never dump whole files). Reply 2: write ONE small real file only (narrative/calculation text with real numbers from reply 1, script under ~6000 characters). Reply 3: write the workbook/register with real data rows. Reply 4: pack and verify the deliverable at the exact path the task names. Imperfect numbers earn partial credit; exploring without writing scores 0. Compute with code, state units, and never invent geometry, loads or capacities - use task-file values or stated assumptions."""
+
 VERIFIER = """You check an engineer's work on a task in a Linux container. You get the task, the plan, and the \
 engineer's summary of what was delivered. Open every deliverable with your tools (bash starts in {workdir}) and check \
 it against the task: the path, the format, every part the task asks for, and the key numbers, recomputed. Do not \
@@ -1106,25 +1114,11 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
           messages.append({
               "role": "user",
               "content": (
-                  "NOT DONE - do not summarise yet. The deliverable "
-                  f"({deliverable or 'the file named in the task'}) is "
-                  f"{last_size} bytes / ~{last_words} words of text and "
-                  f"only {write_replies} of the required {min_write} "
-                  "write/improve replies have happened; "
-                  f"{MAX_CALLS - BUDGET['calls']} model call(s) remain "
-                  "and unused calls score nothing. Your NEXT reply MUST "
-                  "call tools (no final text): write or expand the "
-                  "deliverable now - full calculations with numbers "
-                  "from the task files, tables, assumptions, checks "
-                  "against every rubric/instruction item, and clear "
-                  "conclusions/recommendations. For .docx/.xlsx build "
-                  "it with one python script (substantive memo/workbook, "
-                  "well over 8KB and 500 words for a docx), then re-open "
-                  "it in the same reply to verify size and content. "
-                  + step_instruction(deliverable, write_replies) + " "
-                  "Back up a good existing file (cp to .bak) before "
-                  "overwriting it. If the deliverable path was not "
-                  "parsed, create exactly the file the task names."),
+                  "NOT DONE - do not summarise yet. Only "
+                  f"{write_replies} write repl(ies) so far and "
+                  f"{MAX_CALLS - BUDGET['calls']} model call(s) remain; "
+                  "unused calls score nothing. "
+                  + step_instruction(deliverable, write_replies)),
           })
           continue
         return text
@@ -1200,7 +1194,7 @@ async def agent(session, messages, tools, until, final=False, max_calls=0,
             f"words (placeholder/thin) and only "
             f"{max(0, MAX_CALLS - BUDGET['calls'])} model call(s) remain "
             "after this one. Do not read/list/cat any more input files. "
-            + pack_instruction(deliverable)
+            + step_instruction(deliverable, write_replies)
             + " Your writing script may read the task inputs itself; "
             "that is allowed inside the same bash call that writes the "
             "deliverable.")
@@ -1362,7 +1356,8 @@ async def solve(session):
           until(1 - PLAN_SHARE),
       )
       await session.log(f"plan: {plan[:1000]}")
-    work = conversation(WORKER, session, f"{task}\n\n## Plan\n{plan}" if plan else task)
+    work = conversation(
+        WORKER_LOW if MAX_CALLS and MAX_CALLS <= 8 else WORKER, session, f"{task}\n\n## Plan\n{plan}" if plan else task)
     summary = await agent(session, work, TOOLS, until(CHECK_SHARE), final=True,
                           deliverable=deliverable if MAX_CALLS else None)
     for _ in range(0 if MAX_CALLS else MAX_FIX_ROUNDS):
