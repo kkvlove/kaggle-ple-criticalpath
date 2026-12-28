@@ -898,7 +898,7 @@ async def rescue_pack(session, deliverable):
       "if i.file_size<200000)\n"
       "  except Exception: ph=True\n"
       "if ext=='.zip' and cands and sum(c[2] for c in cands)>=8000 "
-      "and (ph or inner<8000):\n"
+      "and inner<8000:\n"
       "  seen=set()\n"
       "  with zipfile.ZipFile(p,'w',zipfile.ZIP_DEFLATED) as z:\n"
       "    for fp,n,sz in cands:\n"
@@ -930,23 +930,27 @@ async def final_cleanup_placeholder(session, deliverable):
   """
   if not deliverable:
     return
+  # fix5 (run 52254688107): seed packages are substantive (zip 45-53KB,
+  # inner 95-128KB, gate REAL, hundreds of xlsx data rows) yet were deleted
+  # here because a copied template inner file contains the word
+  # PLACEHOLDER. Only a skeleton-sized deliverable (inner <8KB for zip,
+  # file <8KB otherwise) may be removed; substantive content is kept.
   script = (
       "import os,zipfile\n"
       f"p={deliverable!r}\n"
-      "ph=False\n"
+      "ph=False; inner=0; cur=os.path.getsize(p) if os.path.exists(p) else 0\n"
       "if os.path.exists(p):\n"
       "  if p.endswith(('.zip','.docx','.xlsx')):\n"
       "    try:\n"
-      "      z=zipfile.ZipFile(p)\n"
+      "      z=zipfile.ZipFile(p); inner=sum(i.file_size for i in z.infolist())\n"
       "      ph=any(b'PLACEHOLDER' in z.read(i)[:100000] "
       "for i in z.infolist() if i.file_size<200000)\n"
-      "    except Exception: ph=True\n"
+      "    except Exception: ph=True; inner=0\n"
       "  else:\n"
-      "    ph=b'PLACEHOLDER' in open(p,'rb').read(200000)\n"
-      "if ph:\n"
-      "  os.remove(p); print('removed-placeholder-skeleton',p)\n"
-      "else: print('kept-deliverable',p,os.path.getsize(p) "
-      "if os.path.exists(p) else 0)\n")
+      "    inner=cur; ph=b'PLACEHOLDER' in open(p,'rb').read(200000)\n"
+      "if ph and inner<8000:\n"
+      "  os.remove(p); print('removed-placeholder-skeleton',p,inner)\n"
+      "else: print('kept-deliverable',p,cur,inner,ph)\n")
   try:
     r = await session.exec("python3 - <<'PY'\n" + script + "PY")
     await session.log((r.get("output") or "").strip()[:200])
