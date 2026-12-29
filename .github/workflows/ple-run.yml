@@ -1,18 +1,5 @@
 name: ple-run
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/ple-run.yml"
-      - "ple-run/entry.tar.gz.b64"
-      - "ple-run/free_proxy.py"
-      - "ple-run/run-free.sh"
-      - "ple-run/queue.txt"
-      - "ple-run/trigger.txt"
-  schedule:
-    # 08:10 UTC = 16:10 CST, just after Gemini free-tier daily reset
-    # (midnight Pacific = 16:00 CST in winter).
-    - cron: "10 8 * * *"
   workflow_dispatch:
     inputs:
       mode:
