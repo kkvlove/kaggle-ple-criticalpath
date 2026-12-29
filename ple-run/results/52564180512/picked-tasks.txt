@@ -1,0 +1,1 @@
+solar-witness-test-package,pre-application-capacity-response,permission-to-operate-memo
