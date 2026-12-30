@@ -1,0 +1,17 @@
+data-center-site-model None 0.0
+emergency-spillway-check None 0.027027
+engineers-estimate-check None 0.0
+eor-review-corrections None 0.0
+fill-compaction-acceptance None 0.0
+footing-settlement-verification None 0.0
+foundation-strategy None 0.259375
+frame-extension-method None 0.0
+landscape-sheet-revision None 0.0
+pre-application-capacity-response None 0.897436
+roof-deck-design None 0.0
+seismic-diaphragm-shear None 0.070588
+shoring-design-verification None 0.0
+solar-supplemental-review None 1.0
+solar-witness-test-package None 0.940299
+wind-diaphragm-shear None 0.011111
+merged_total=16/29
