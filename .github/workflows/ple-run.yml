@@ -58,12 +58,15 @@ jobs:
           mkdir -p entry && tar xzf entry.tar.gz -C entry
           # Restore artifacts merged from previous runs so eval subset
           # exports merge into the full set instead of starting empty.
-          SEED=""
-          if [ -f artifacts-merged.tar.gz.b64 ]; then SEED=artifacts-merged.tar.gz.b64;
-          elif [ -f results/51008616101/artifacts.tar.gz.b64 ]; then SEED=results/51008616101/artifacts.tar.gz.b64; fi
-          echo "artifacts_seed=$SEED" | tee -a results/preflight.txt
-          if [ -n "$SEED" ]; then
-            base64 -d "$SEED" > /tmp/merged.tar.gz
+          echo "artifacts_seed=parts_or_single" | tee -a results/preflight.txt
+          if ls artifacts-merged.tar.gz.b64.part-* >/dev/null 2>&1; then
+            cat artifacts-merged.tar.gz.b64.part-* | base64 -d > /tmp/merged.tar.gz
+            tar xzf /tmp/merged.tar.gz -C entry
+          elif [ -f artifacts-merged.tar.gz.b64 ]; then
+            base64 -d artifacts-merged.tar.gz.b64 > /tmp/merged.tar.gz
+            tar xzf /tmp/merged.tar.gz -C entry
+          elif [ -f results/51008616101/artifacts.tar.gz.b64 ]; then
+            base64 -d results/51008616101/artifacts.tar.gz.b64 > /tmp/merged.tar.gz
             tar xzf /tmp/merged.tar.gz -C entry
           fi
           python3 - <<'PY' | tee -a results/preflight.txt
@@ -157,6 +160,10 @@ jobs:
             tar czf /tmp/artifacts.tar.gz -C entry artifacts
             base64 -w 76 /tmp/artifacts.tar.gz > results/artifacts.tar.gz.b64
             cp -f results/artifacts.tar.gz.b64 artifacts-merged.tar.gz.b64
+            rm -f artifacts-merged.tar.gz.b64.part-*
+            split -b 40m -d -a 3 artifacts-merged.tar.gz.b64 artifacts-merged.tar.gz.b64.part-
+            rm -f artifacts-merged.tar.gz.b64 results/artifacts.tar.gz.b64
+            ls -la artifacts-merged.tar.gz.b64.part-*
             python3 - <<'PY' | tee results/merged-count.txt
           import json, pathlib
           m = pathlib.Path("entry/artifacts/manifest.json")
@@ -177,9 +184,10 @@ jobs:
           cp -f ple-run/results/*.txt "ple-run/results/${{ github.run_id }}/" 2>/dev/null || true
           cp -f ple-run/results/*.log "ple-run/results/${{ github.run_id }}/" 2>/dev/null || true
           cp -f ple-run/results/*.b64 "ple-run/results/${{ github.run_id }}/" 2>/dev/null || true
+          rm -f "ple-run/results/${{ github.run_id }}/artifacts.tar.gz.b64"
           echo "run_id=${{ github.run_id }} mode=${{ steps.mode.outputs.mode }} sha=${{ github.sha }}" > "ple-run/results/${{ github.run_id }}/summary.txt"
           git add "ple-run/results/${{ github.run_id }}"
-          if [ -f ple-run/artifacts-merged.tar.gz.b64 ]; then git add ple-run/artifacts-merged.tar.gz.b64; fi
+          git add -A ple-run/artifacts-merged.tar.gz.b64 ple-run/artifacts-merged.tar.gz.b64.part-* 2>/dev/null || true
           git commit -m "ple-run results ${{ github.run_id }} [skip ci]" || echo "nothing to commit"
           pushed=0
           for attempt in 1 2 3; do
