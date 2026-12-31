@@ -158,6 +158,7 @@ jobs:
           if [ -d entry/artifacts ]; then
             find entry/artifacts -maxdepth 1 -mindepth 1 | sort > results/artifacts-list.txt
             tar czf /tmp/artifacts.tar.gz -C entry artifacts
+            sha256sum /tmp/artifacts.tar.gz | tee results/artifacts-merged-sha256.txt
             base64 -w 76 /tmp/artifacts.tar.gz > results/artifacts.tar.gz.b64
             cp -f results/artifacts.tar.gz.b64 artifacts-merged.tar.gz.b64
             rm -f artifacts-merged.tar.gz.b64.part-*
@@ -175,6 +176,17 @@ jobs:
           PY
           fi
           ls -la results/
+      - name: Upload results backup artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ple-results-${{ github.run_id }}
+          path: |
+            ple-run/results/*.txt
+            ple-run/results/*.log
+            ple-run/artifacts-merged.tar.gz.b64.part-*
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Commit results and merged artifacts back
         if: always()
         run: |
@@ -189,6 +201,10 @@ jobs:
           git add "ple-run/results/${{ github.run_id }}"
           git add -A ple-run/artifacts-merged.tar.gz.b64 ple-run/artifacts-merged.tar.gz.b64.part-* 2>/dev/null || true
           git commit -m "ple-run results ${{ github.run_id }} [skip ci]" || echo "nothing to commit"
+          # Discard unstaged runner modifications (sed-patched run-free.sh
+          # etc.) so a push retry can rebase instead of dying with
+          # "cannot pull with rebase: You have unstaged changes".
+          git reset --hard HEAD
           pushed=0
           for attempt in 1 2 3; do
             if git push origin HEAD:main; then pushed=1; break; fi
