@@ -1,0 +1,12 @@
+mode=preflight
+secret_present=true hf_present=true
+calls_per_task=6 max_tasks=3
+4
+               total        used        free      shared  buff/cache   available
+Mem:            15Gi       1.5Gi        12Gi        42Mi       1.9Gi        14Gi
+Swap:          3.0Gi          0B       3.0Gi
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   59G   86G  41% /
+artifacts_seed=parts_or_single
+merged_tasks=16 ['data-center-site-model', 'emergency-spillway-check', 'engineers-estimate-check', 'eor-review-corrections', 'fill-compaction-acceptance', 'footing-settlement-verification', 'foundation-strategy', 'frame-extension-method', 'landscape-sheet-revision', 'pre-application-capacity-response', 'roof-deck-design', 'seismic-diaphragm-shear', 'shoring-design-verification', 'solar-supplemental-review', 'solar-witness-test-package', 'wind-diaphragm-shear']
+hard_tops_verified=true
