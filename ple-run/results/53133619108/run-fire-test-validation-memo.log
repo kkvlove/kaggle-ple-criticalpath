@@ -1,0 +1,88 @@
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   29G  117G  20% /
+`harbor==0.20.0` is already installed
+ok: ple-harness-v2, google-cloud/gemini-3.8-flash (Gemini 3.8 Flash); egress none
+downloading 1 dev task(s) from huggingface.co/datasets/google/physical-engineerings-last-exam (commit a10b6d1b5653) into /home/runner/.cache/plebench/tasks/a10b6d1b56534e2b029615b9df903e13d0a20ad7 ...
+Fetching 65 files:   0%|          | 0/65 [00:00<?, ?it/s]Fetching 65 files:   2%|▏         | 1/65 [00:00<00:10,  5.90it/s]Fetching 65 files:  14%|█▍        | 9/65 [00:00<00:01, 31.29it/s]Fetching 65 files:  26%|██▌       | 17/65 [00:00<00:01, 40.33it/s]Fetching 65 files:  37%|███▋      | 24/65 [00:00<00:00, 41.02it/s]Fetching 65 files:  48%|████▊     | 31/65 [00:00<00:00, 42.63it/s]Fetching 65 files:  58%|█████▊    | 38/65 [00:00<00:00, 43.47it/s]Fetching 65 files:  68%|██████▊   | 44/65 [00:01<00:00, 44.46it/s]Fetching 65 files:  75%|███████▌  | 49/65 [00:01<00:00, 44.54it/s]Fetching 65 files:  83%|████████▎ | 54/65 [00:01<00:00, 42.73it/s]Fetching 65 files:  91%|█████████ | 59/65 [00:01<00:00, 43.15it/s]Fetching 65 files:  98%|█████████▊| 64/65 [00:01<00:00, 43.18it/s]Fetching 65 files: 100%|██████████| 65/65 [00:01<00:00, 35.10it/s]
+rubric and checks-judge tasks are judged by claude-opus-5-5 at http://localhost:4000/v1 (JUDGE_* to change)
+building ple-harness-v2 ...
+building fire-test-validation-memo's image, which its verifier starts from (up to 60 min) ...
+attempt 1: 1 task(s), 1 at a time; Harbor writes /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20270101-133849/attempt1/harbor.log (tail -f it to follow)
+
+task                       score  status
+fire-test-validation-memo  0.000  ok (572 s)
+
+ple-harness-v2 (google-cloud/gemini-3.8-flash): 0.000 over 1 task(s)
+results: /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20270101-133849/results.json
+
+artifacts: 1 task(s) in /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20270101-133849/artifacts
+  /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry/artifacts: replaced fire-test-validation-memo
+artifacts/: 19 of 29 dev tasks usable, 10 missing
+  warning  10 of 29 dev tasks have no folder and count 0: data-hall-mep-routing, data-hall-mep-routing-offset, fire-solve-convergence, les-mesh-resolution, mv-conveyance-study and 5 more
+  warning  manifest.json records no harness (a run with --url, or of an entry outside a git repository): nothing ties these artifacts to the harness you submit
+  missing  data-hall-mep-routing
+  ok       fire-test-validation-memo  (0 file(s), 0.0 MiB)
+  missing  data-hall-mep-routing-offset
+  ok       eor-review-corrections  (1 file(s), 0.2 MiB)
+  ok       foundation-strategy  (1 file(s), 0.2 MiB)
+  ok       landscape-sheet-revision  (0 file(s), 0.0 MiB)
+  ok       data-center-site-model  (1 file(s), 0.0 MiB)
+  ok       engineers-estimate-check  (1 file(s), 0.0 MiB)
+  ok       footing-settlement-verification  (0 file(s), 0.1 MiB)
+  ok       solar-supplemental-review  (1 file(s), 0.0 MiB)
+  ok       solar-witness-test-package  (218 file(s), 80.2 MiB)
+  ok       frame-extension-method  (1 file(s), 0.1 MiB)
+  missing  fire-solve-convergence
+  missing  les-mesh-resolution
+  missing  mv-conveyance-study
+  missing  data-hall-device-takeoff
+  missing  division-26-specifications
+  missing  heat-rejection-life-cycle-cost
+  missing  cooling-water-flush-plan
+  ok       wind-diaphragm-shear  (1 file(s), 0.1 MiB)
+  ok       seismic-diaphragm-shear  (1 file(s), 0.1 MiB)
+  ok       roof-deck-design  (1 file(s), 0.0 MiB)
+  ok       fill-compaction-acceptance  (1 file(s), 0.0 MiB)
+  ok       shoring-design-verification  (0 file(s), 0.0 MiB)
+  ok       emergency-spillway-check  (1 file(s), 0.0 MiB)
+  ok       pre-application-capacity-response  (104 file(s), 8.9 MiB)
+  ok       permission-to-operate-memo  (104 file(s), 8.9 MiB)
+  ok       backfeed-energization-reply  (105 file(s), 8.9 MiB)
+  missing  lv-cable-sizing
+commit them with the harness: git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry add -A && git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry commit -m 'dev artifacts'
+artifacts/: 19 of 29 dev tasks usable, 10 missing
+  warning  10 of 29 dev tasks have no folder and count 0: data-hall-mep-routing, data-hall-mep-routing-offset, fire-solve-convergence, les-mesh-resolution, mv-conveyance-study and 5 more
+  warning  manifest.json records no harness (a run with --url, or of an entry outside a git repository): nothing ties these artifacts to the harness you submit
+  missing  data-hall-mep-routing
+  ok       fire-test-validation-memo  (0 file(s), 0.0 MiB)
+  missing  data-hall-mep-routing-offset
+  ok       eor-review-corrections  (1 file(s), 0.2 MiB)
+  ok       foundation-strategy  (1 file(s), 0.2 MiB)
+  ok       landscape-sheet-revision  (0 file(s), 0.0 MiB)
+  ok       data-center-site-model  (1 file(s), 0.0 MiB)
+  ok       engineers-estimate-check  (1 file(s), 0.0 MiB)
+  ok       footing-settlement-verification  (0 file(s), 0.1 MiB)
+  ok       solar-supplemental-review  (1 file(s), 0.0 MiB)
+  ok       solar-witness-test-package  (218 file(s), 80.2 MiB)
+  ok       frame-extension-method  (1 file(s), 0.1 MiB)
+  missing  fire-solve-convergence
+  missing  les-mesh-resolution
+  missing  mv-conveyance-study
+  missing  data-hall-device-takeoff
+  missing  division-26-specifications
+  missing  heat-rejection-life-cycle-cost
+  missing  cooling-water-flush-plan
+  ok       wind-diaphragm-shear  (1 file(s), 0.1 MiB)
+  ok       seismic-diaphragm-shear  (1 file(s), 0.1 MiB)
+  ok       roof-deck-design  (1 file(s), 0.0 MiB)
+  ok       fill-compaction-acceptance  (1 file(s), 0.0 MiB)
+  ok       shoring-design-verification  (0 file(s), 0.0 MiB)
+  ok       emergency-spillway-check  (1 file(s), 0.0 MiB)
+  ok       pre-application-capacity-response  (104 file(s), 8.9 MiB)
+  ok       permission-to-operate-memo  (104 file(s), 8.9 MiB)
+  ok       backfeed-energization-reply  (105 file(s), 8.9 MiB)
+  missing  lv-cable-sizing
+kit check skipped during quota run
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root       145G   29G  117G  20% /
+DONE tar: tar czf ../artifacts.tar.gz -C ../entry artifacts
