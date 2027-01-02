@@ -144,7 +144,8 @@ jobs:
             echo "task=$TASK exit=$RC" | tee -a results/run.log
             tail -n 40 "results/run-$TASK.log" >> results/run.log || true
             cp -f proxy.log "results/proxy-$TASK.log" 2>/dev/null || true
-            N=$(grep -c "upstream call" "results/proxy-$TASK.log" 2>/dev/null || echo 0)
+            N=$(grep -c "upstream call" "results/proxy-$TASK.log" 2>/dev/null || true)
+            N=${N:-0}
             TOTAL_UPSTREAM=$((TOTAL_UPSTREAM + N))
             echo "task=$TASK upstream=$N total_upstream=$TOTAL_UPSTREAM" | tee -a results/run.log
             if grep -qi "RESOURCE_EXHAUSTED" "results/run-$TASK.log"; then
