@@ -1,0 +1,86 @@
+Filesystem            Size  Used Avail Use% Mounted on
+/dev/mapper/cow-root  145G   25G  121G  17% /
+`harbor==0.20.0` is already installed
+ok: ple-harness-v2, google-cloud/gemini-3.8-flash (Gemini 3.8 Flash); egress none
+downloading 1 dev task(s) from huggingface.co/datasets/google/physical-engineerings-last-exam (commit a10b6d1b5653) into /home/runner/.cache/plebench/tasks/a10b6d1b56534e2b029615b9df903e13d0a20ad7 ...
+Fetching 73 files:   0%|          | 0/73 [00:00<?, ?it/s]Fetching 73 files:   1%|▏         | 1/73 [00:00<00:14,  5.05it/s]Fetching 73 files:  12%|█▏        | 9/73 [00:00<00:02, 26.58it/s]Fetching 73 files:  23%|██▎       | 17/73 [00:00<00:01, 36.91it/s]Fetching 73 files:  34%|███▍      | 25/73 [00:00<00:01, 37.13it/s]Fetching 73 files:  42%|████▏     | 31/73 [00:00<00:01, 34.00it/s]Fetching 73 files:  49%|████▉     | 36/73 [00:01<00:01, 33.81it/s]Fetching 73 files:  55%|█████▍    | 40/73 [00:01<00:01, 25.70it/s]Fetching 73 files:  60%|██████    | 44/73 [00:01<00:01, 25.44it/s]Fetching 73 files:  67%|██████▋   | 49/73 [00:01<00:00, 29.73it/s]Fetching 73 files:  73%|███████▎  | 53/73 [00:01<00:00, 31.73it/s]Fetching 73 files:  79%|███████▉  | 58/73 [00:01<00:00, 31.51it/s]Fetching 73 files:  89%|████████▉ | 65/73 [00:02<00:00, 37.33it/s]Fetching 73 files:  99%|█████████▊| 72/73 [00:02<00:00, 43.37it/s]Fetching 73 files: 100%|██████████| 73/73 [00:02<00:00, 32.87it/s]
+building ple-harness-v2 ...
+attempt 1: 1 task(s), 1 at a time; Harbor writes /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20270102-131508/attempt1/harbor.log (tail -f it to follow)
+
+task                      score  status
+cooling-water-flush-plan  0.000  ok (512 s)
+
+ple-harness-v2 (google-cloud/gemini-3.8-flash): 0.000 over 1 task(s)
+results: /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20270102-131508/results.json
+
+artifacts: 1 task(s) in /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/ple/runs/ple-harness-v2-20270102-131508/artifacts
+  /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry/artifacts: replaced cooling-water-flush-plan
+artifacts/: 22 of 29 dev tasks usable, 7 missing
+  warning  7 of 29 dev tasks have no folder and count 0: data-hall-mep-routing, data-hall-mep-routing-offset, mv-conveyance-study, data-hall-device-takeoff, division-26-specifications and 2 more
+  warning  manifest.json records no harness (a run with --url, or of an entry outside a git repository): nothing ties these artifacts to the harness you submit
+  missing  data-hall-mep-routing
+  ok       fire-test-validation-memo  (0 file(s), 0.0 MiB)
+  missing  data-hall-mep-routing-offset
+  ok       eor-review-corrections  (1 file(s), 0.2 MiB)
+  ok       foundation-strategy  (1 file(s), 0.2 MiB)
+  ok       landscape-sheet-revision  (0 file(s), 0.0 MiB)
+  ok       data-center-site-model  (1 file(s), 0.0 MiB)
+  ok       engineers-estimate-check  (1 file(s), 0.0 MiB)
+  ok       footing-settlement-verification  (0 file(s), 0.1 MiB)
+  ok       solar-supplemental-review  (1 file(s), 0.0 MiB)
+  ok       solar-witness-test-package  (218 file(s), 80.2 MiB)
+  ok       frame-extension-method  (1 file(s), 0.1 MiB)
+  ok       fire-solve-convergence  (0 file(s), 0.0 MiB)
+  ok       les-mesh-resolution  (0 file(s), 0.0 MiB)
+  missing  mv-conveyance-study
+  missing  data-hall-device-takeoff
+  missing  division-26-specifications
+  missing  heat-rejection-life-cycle-cost
+  ok       cooling-water-flush-plan  (1 file(s), 0.1 MiB)
+  ok       wind-diaphragm-shear  (1 file(s), 0.1 MiB)
+  ok       seismic-diaphragm-shear  (1 file(s), 0.1 MiB)
+  ok       roof-deck-design  (1 file(s), 0.0 MiB)
+  ok       fill-compaction-acceptance  (1 file(s), 0.0 MiB)
+  ok       shoring-design-verification  (0 file(s), 0.0 MiB)
+  ok       emergency-spillway-check  (1 file(s), 0.0 MiB)
+  ok       pre-application-capacity-response  (104 file(s), 8.9 MiB)
+  ok       permission-to-operate-memo  (104 file(s), 8.9 MiB)
+  ok       backfeed-energization-reply  (105 file(s), 8.9 MiB)
+  missing  lv-cable-sizing
+commit them with the harness: git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry add -A && git -C /home/runner/work/kaggle-ple-criticalpath/kaggle-ple-criticalpath/ple-run/entry commit -m 'dev artifacts'
+artifacts/: 22 of 29 dev tasks usable, 7 missing
+  warning  7 of 29 dev tasks have no folder and count 0: data-hall-mep-routing, data-hall-mep-routing-offset, mv-conveyance-study, data-hall-device-takeoff, division-26-specifications and 2 more
+  warning  manifest.json records no harness (a run with --url, or of an entry outside a git repository): nothing ties these artifacts to the harness you submit
+  missing  data-hall-mep-routing
+  ok       fire-test-validation-memo  (0 file(s), 0.0 MiB)
+  missing  data-hall-mep-routing-offset
+  ok       eor-review-corrections  (1 file(s), 0.2 MiB)
+  ok       foundation-strategy  (1 file(s), 0.2 MiB)
+  ok       landscape-sheet-revision  (0 file(s), 0.0 MiB)
+  ok       data-center-site-model  (1 file(s), 0.0 MiB)
+  ok       engineers-estimate-check  (1 file(s), 0.0 MiB)
+  ok       footing-settlement-verification  (0 file(s), 0.1 MiB)
+  ok       solar-supplemental-review  (1 file(s), 0.0 MiB)
+  ok       solar-witness-test-package  (218 file(s), 80.2 MiB)
+  ok       frame-extension-method  (1 file(s), 0.1 MiB)
+  ok       fire-solve-convergence  (0 file(s), 0.0 MiB)
+  ok       les-mesh-resolution  (0 file(s), 0.0 MiB)
+  missing  mv-conveyance-study
+  missing  data-hall-device-takeoff
+  missing  division-26-specifications
+  missing  heat-rejection-life-cycle-cost
+  ok       cooling-water-flush-plan  (1 file(s), 0.1 MiB)
+  ok       wind-diaphragm-shear  (1 file(s), 0.1 MiB)
+  ok       seismic-diaphragm-shear  (1 file(s), 0.1 MiB)
+  ok       roof-deck-design  (1 file(s), 0.0 MiB)
+  ok       fill-compaction-acceptance  (1 file(s), 0.0 MiB)
+  ok       shoring-design-verification  (0 file(s), 0.0 MiB)
+  ok       emergency-spillway-check  (1 file(s), 0.0 MiB)
+  ok       pre-application-capacity-response  (104 file(s), 8.9 MiB)
+  ok       permission-to-operate-memo  (104 file(s), 8.9 MiB)
+  ok       backfeed-energization-reply  (105 file(s), 8.9 MiB)
+  missing  lv-cable-sizing
+kit check skipped during quota run
+Filesystem            Size  Used Avail Use% Mounted on
+/dev/mapper/cow-root  145G   25G  121G  17% /
+DONE tar: tar czf ../artifacts.tar.gz -C ../entry artifacts
