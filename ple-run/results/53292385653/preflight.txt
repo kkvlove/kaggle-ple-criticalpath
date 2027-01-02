@@ -1,0 +1,12 @@
+mode=run
+secret_present=true hf_present=true
+calls_per_task=5 max_tasks=4
+4
+               total        used        free      shared  buff/cache   available
+Mem:            15Gi       1.5Gi        12Gi        44Mi       2.0Gi        13Gi
+Swap:          3.0Gi          0B       3.0Gi
+Filesystem            Size  Used Avail Use% Mounted on
+/dev/mapper/cow-root  145G   56G   89G  39% /
+artifacts_seed=parts_or_single
+merged_tasks=19 ['backfeed-energization-reply', 'data-center-site-model', 'emergency-spillway-check', 'engineers-estimate-check', 'eor-review-corrections', 'fill-compaction-acceptance', 'fire-test-validation-memo', 'footing-settlement-verification', 'foundation-strategy', 'frame-extension-method', 'landscape-sheet-revision', 'permission-to-operate-memo', 'pre-application-capacity-response', 'roof-deck-design', 'seismic-diaphragm-shear', 'shoring-design-verification', 'solar-supplemental-review', 'solar-witness-test-package', 'wind-diaphragm-shear']
+hard_tops_verified=true
