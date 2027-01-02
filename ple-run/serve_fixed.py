@@ -556,10 +556,10 @@ def parse_deliverable(instruction):
     ifc = [c for c in cands if c.endswith(".ifc")]
     return (ifc[-1] if ifc else cands[-1]), []
   low = instruction.lower()
-   if "output/" in low or "word memo" in low or "word letter" in low or "word document" in low:
-      if any(w in low for w in ("word", "memo", "letter", ".docx")):
-         return "output/memo.docx", []
-   return "output/answer.md", []
+  if "output/" in low or "word memo" in low or "word letter" in low or "word document" in low:
+    if any(w in low for w in ("word", "memo", "letter", ".docx")):
+      return "output/memo.docx", []
+    return "output/answer.md", []
   return None, []
 
 
